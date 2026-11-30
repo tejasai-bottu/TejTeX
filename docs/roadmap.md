@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)).
+Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)). Phase 6: 6.1 complete ([phase6-test-report.md](phase6-test-report.md)); 6.2 build probe and 6.3 element positions next.
 
 | Phase | Name | Main work | Done when |
 |---|---|---|---|

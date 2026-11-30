@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import sysconfig
@@ -91,3 +92,10 @@ def tejtex_exe():
             skip("tejtex.exe is blocked by Windows Smart App Control; use python -m tejtex")
         raise
     return str(exe)
+
+
+@pytest.fixture(scope="session")
+def real_latexmk():
+    if not all(shutil.which(t) for t in ("latexmk", "pdflatex", "bibtex")):
+        skip("latexmk, pdflatex and bibtex are not on PATH")
+    return "latexmk"

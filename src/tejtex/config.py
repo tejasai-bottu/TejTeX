@@ -12,3 +12,6 @@ class Config:
     nodes: int = 1_000_000
     nesting: int = 100
     root: str = None
+    latexmk: str = "latexmk"
+    latex_timeout: int = 600
+    engine: str = None

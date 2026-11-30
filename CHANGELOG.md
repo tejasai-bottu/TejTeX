@@ -2,6 +2,16 @@
 
 All dates are 2026. Version 0.1.0 is not released yet.
 
+## Phase 6 — Dual build and measurement (in progress)
+
+### 6.1 Unified build
+- `tejtex build main.tex` runs the user's LaTeX build with latexmk, then compiles the DOCX; `main.pdf` and `main.docx` come from one command.
+- Engine from `--engine`, the `% !TEX program` comment, or the user's latexmkrc; pdflatex otherwise. Options `--latexmk`, `--latex-timeout`, `--engine`.
+- LaTeX errors exit with code 5 and show the first log errors; a missing latexmk is code 4; a timeout is code 6 and stops the whole process tree.
+- `tejtex compile` is unchanged.
+- `scripts/build_check.py` compares a `tejtex build` PDF with a plain latexmk PDF (pages, page size, text, fonts) and checks that sources are unchanged.
+- CI installs TinyTeX so the real LaTeX tests run on Linux and Windows.
+
 ## Phase 5 — Advanced document semantics (`6c7a30d`)
 
 - **5.1 Headings.** Heading levels 1–3 are numbered by one outline list linked to the `heading 1`–`3` styles, not by number text, so inserted or moved headings renumber. Starred headings switch the numbering off with `numId` 0.

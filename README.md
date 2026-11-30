@@ -2,7 +2,7 @@
 
 TejTeX compiles LaTeX source into two outputs: the PDF your LaTeX build already produces, and a Word (DOCX) document that looks as close as possible to that PDF while keeping as much content as possible native and editable. Elements that cannot be reproduced natively are placed as high-quality images at their original positions; whole pages are never turned into images. Your LaTeX source and workflow stay unchanged. See [ADR 0004](docs/decisions/0004-fidelity-goal.md) and the [roadmap](docs/roadmap.md).
 
-**Status: Phase 5 (Advanced document semantics) is complete.** Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
+**Status: Phase 6.1 (unified PDF + DOCX build) is complete; the rest of Phase 6 is in progress ([docs/phase6-test-report.md](docs/phase6-test-report.md)).** Phase 5 (Advanced document semantics): Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
 
 What a compiled document contains:
 
@@ -38,6 +38,15 @@ pip install -e ".[dev]"
 ```
 
 ## Usage
+
+`tejtex build` gives both outputs in one step: it runs your usual LaTeX build with `latexmk` (the PDF, exactly as you build it today), then writes the Word document. `tejtex compile` writes only the Word document.
+
+```
+tejtex build main.tex                        # writes main.pdf and main.docx
+tejtex build main.tex --engine xelatex       # when your editor, not the source, chooses the engine
+```
+
+The build runs in the folder of the main file and never changes your source files. The engine comes from `--engine`, then a `% !TEX program = xelatex` (or `lualatex`, `pdflatex`) comment in the first 20 lines, then your `latexmkrc` (in the project folder, your home folder or `~/.config/latexmk`); without any of these it is pdflatex. A failed LaTeX build stops with exit code 5 and shows the first errors from the log; no `.docx` is written. If the `.docx` step fails, the PDF from your build stays. `--latexmk` sets the latexmk executable and `--latex-timeout` the time limit (default 600 s, exit code 6). It needs a TeX distribution with latexmk (TeX Live or MiKTeX).
 
 ```
 tejtex --version

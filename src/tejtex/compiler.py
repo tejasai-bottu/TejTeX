@@ -9,7 +9,7 @@ log = logging.getLogger("tejtex")
 LEVELS = {"info": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
 
 
-def compile_file(src, out, cfg):
+def paths(src, out):
     src = Path(src)
     out = Path(out) if out else src.with_suffix(".docx")
     if not src.is_file():
@@ -20,6 +20,11 @@ def compile_file(src, out, cfg):
         raise TejtexError(f"output must be a .docx file: {out}", Exit.FILE)
     if not out.parent.is_dir():
         raise TejtexError(f"output folder not found: {out.parent}", Exit.FILE)
+    return src, out
+
+
+def compile_file(src, out, cfg):
+    src, out = paths(src, out)
     ast, rep, s = frontend.read(src, cfg)
     doc = ir.build(ast, rep, s, cfg)
     for d in rep.diags:

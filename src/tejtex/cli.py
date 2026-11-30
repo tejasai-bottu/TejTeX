@@ -3,6 +3,7 @@ import logging
 import sys
 
 from . import PANDOC_VERSION, __version__
+from .build import build
 from .compiler import compile_file
 from .config import Config
 from .errors import Exit, TejtexError
@@ -22,6 +23,16 @@ def parser():
     p.add_argument("--version", action="version", version=f"tejtex {__version__} (pandoc {PANDOC_VERSION})")
     sub = p.add_subparsers(dest="cmd")
     c = sub.add_parser("compile", help="compile a .tex file to .docx")
+    options(c)
+    b = sub.add_parser("build", help="build the PDF with latexmk, then compile the .docx")
+    options(b)
+    b.add_argument("--latexmk", default=Config.latexmk, help="latexmk executable (default: %(default)s)")
+    b.add_argument("--engine", choices=["pdflatex", "xelatex", "lualatex"], help="TeX engine (default: the %% !TEX program comment, then latexmkrc, then pdflatex)")
+    b.add_argument("--latex-timeout", type=positive, default=Config.latex_timeout, help="LaTeX build time limit in seconds (default: %(default)s)")
+    return p
+
+
+def options(c):
     c.add_argument("src", help="main .tex file")
     c.add_argument("-o", "--output", help="output .docx file (default: next to the input)")
     c.add_argument("--pandoc", default=Config.pandoc, help="pandoc executable (default: %(default)s)")
@@ -31,7 +42,6 @@ def parser():
     g = c.add_mutually_exclusive_group()
     g.add_argument("-v", "--verbose", action="store_true", help="show debug messages")
     g.add_argument("-q", "--quiet", action="store_true", help="show errors only")
-    return p
 
 
 def setup_log(args):
@@ -55,8 +65,15 @@ def main(argv=None):
         return Exit.USAGE
     setup_log(args)
     cfg = Config(pandoc=args.pandoc, timeout=args.timeout, memory=args.max_memory, root=args.root)
+    if args.cmd == "build":
+        cfg.latexmk = args.latexmk
+        cfg.latex_timeout = args.latex_timeout
+        cfg.engine = args.engine
     try:
-        out = compile_file(args.src, args.output, cfg)
+        if args.cmd == "build":
+            out = build(args.src, args.output, cfg)[1]
+        else:
+            out = compile_file(args.src, args.output, cfg)
     except TejtexError as e:
         log.error(e)
         return e.code
