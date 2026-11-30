@@ -46,6 +46,14 @@ jobs:
         shell: pwsh
         run: tlmgr install pgf pgfplots mathtools multirow caption fancyhdr siunitx listings algorithms algorithmicx enumitem cleveref tex-gyre tex-gyre-math
 
+      - name: Let XeTeX find the TeX fonts by name (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p ~/.config/fontconfig/conf.d
+          cp "$(kpsewhich -var-value TEXMFSYSVAR)/fonts/conf/texlive-fontconfig.conf" ~/.config/fontconfig/conf.d/09-texlive.conf
+          fc-cache -f
+          fc-list | grep -c "TeX Gyre"
+
       - name: Install tejtex
         run: |
           python -m pip install --upgrade pip
@@ -66,7 +74,23 @@ jobs:
           test "$code" -eq 3
 
       - name: Tests
-        run: python -m pytest -v -rs
+        run: python -m pytest -v -rs --junitxml=pytest.xml
+
+      - name: Show failed tests as annotations
+        if: failure()
+        run: |
+          python - <<'EOF'
+          import xml.etree.ElementTree as ET
+          n = 0
+          for case in ET.parse("pytest.xml").iter("testcase"):
+              for bad in list(case.iter("failure")) + list(case.iter("error")):
+                  n += 1
+                  if n > 10:
+                      break
+                  text = (bad.get("message") or "") + "\n" + (bad.text or "")[-1500:]
+                  text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error title={case.get('classname')}::{case.get('name')}%0A{text}")
+          EOF
 
       - name: Clean install from the wheel
         run: |
