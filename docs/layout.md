@@ -35,3 +35,7 @@ All lengths are in points of 1/72 inch (the unit of PDF and Word), rounded to 0.
 - Values are those at the end of `\begin{document}`. Later changes (`\newgeometry`, `\onecolumn`, `multicol`) show only in `pages[].columns` for `\twocolumn`/`\onecolumn`; the positions of single elements come in stage 6.3.
 - Font sizes of headings, captions and footnotes are not probed; they are read from the PDF in stage 6.3.
 - A latexmkrc that sets its own `$pre_tex_code` loses it during `tejtex build`, because `-usepretex` replaces it.
+
+## Text lines
+
+`tejtex.pdftext.read(pdf, layout)` returns, for every page, the lines of text in reading order. A line has `page`, `region` (`head`, `body`, `foot`, `margin`), `column` (0 full width, 1 left, 2 right), `x0`, `x1`, `y` (baseline, measured from the top of the page), `font`, `size`, `text` and `spans` (runs in one font and size with their own `x0`, `x1`). Stage 6.3.3 matches these lines with the elements of the IR. Limits are listed in [phase6-test-report.md](phase6-test-report.md).

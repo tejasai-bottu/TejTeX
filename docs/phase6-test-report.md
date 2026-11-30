@@ -104,3 +104,46 @@ Real documents (text block only, since they have floats and headings): `review/p
 - A latexmkrc with its own `$pre_tex_code`, or with a custom `$pdflatex` that drops `%P`, cannot be combined with the probe; in the second case the layout is not measured.
 - The first `tejtex build` after a plain `latexmk` build runs LaTeX completely once more (`-g`).
 - Values are those at `\begin{document}`. Mid-document layout changes and the fonts of headings, captions and footnotes come from the PDF in stage 6.3.
+
+## 6.3 Element positions
+
+Stage 6.3 is done in three steps: 6.3.1 the text of the PDF as positioned lines, 6.3.2 SyncTeX boxes for source lines, 6.3.3 the map from every IR element to its page, box and lines.
+
+### 6.3.1 PDF text lines
+
+Date: 30 November 2026.
+
+**What was built.** `src/tejtex/pdftext.py` reads every glyph of the PDF with pdfminer.six (position of its origin, advance width, font, real font size) and builds lines:
+
+- glyphs with the same baseline form a row; a row in a smaller font within half a font size of its neighbour (superscripts, subscripts, footnote marks) joins that line;
+- on a page that LaTeX set in two columns, rows are split at the gutter measured in 6.2; a row with a glyph inside the gutter is a full-width line (title, wide caption);
+- each line gets a region (`head`, `body`, `foot`, `margin`) from the measured text block, a column (0 full width, 1 left, 2 right), its baseline as a distance from the page top, its main font and size, its text (spaces come from gaps wider than 0.12 of the font size, ligatures are split, glyphs without a Unicode value become U+FFFD) and its spans (runs in one font and size);
+- lines are returned in reading order: header, then the body from top to bottom with full-width lines dividing the page into bands and, inside a band, the left column before the right one, then the footer.
+
+Nothing uses the lines yet; `tejtex build` and its outputs are unchanged.
+
+**Tests.** 22 new tests in `tests/test_pdftext.py`: 21 on hand-made PDFs (gaps and kerns, line order, scripts, fonts and spans, sizes from the text and page matrices, rotated text, ligatures, unknown glyphs, regions, columns, bands, a one-column page in a two-column document, even-page margins, no layout) and one real two-column LaTeX paper whose text must come back in source order across columns and pages.
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 340 passed |
+| Windows 11 laptop (Python 3.14, TeX Live 2026) | 339 passed, 1 skipped (symlinks) |
+
+**Output validation.** `scripts/text_check.py` builds a copy of a document and compares the lines with `pdftotext -raw`, an independent reader that returns the text in the order TeX wrote it. With `--overlay` it draws every line on the rendered page with its number in reading order (blue left column, green right column, red full width, purple header and footer).
+
+| Document | Lines | Characters also in pdftotext | Same order | Notes |
+|---|---|---|---|---|
+| Two-column article, 3 pages: title, abstract, sections, wide figure with caption, footnote, equation, running header (lipsum text) | 212 | 8812 of 8812 | 100.0% | Linux; overlay checked by eye: title lines full width, left column before right, the wide caption splits the page, header and page number in their regions |
+| `review/paper.tex` | 30 | 551 of 551 | 98.7% | Linux and Windows; 2 glyphs without Unicode (the big brackets of the equation); order differs only inside the display equation |
+| `tests/data/fields/main.tex` | 37 | 693 of 695 | 99.5% | Linux and Windows |
+| XeLaTeX and LuaLaTeX documents | 3 each | all | 100.0% | Linux; fonts read as `LMRoman10-Regular`, `LMRoman12-Bold` |
+| Deedy résumé (XeLaTeX, custom class) | 66 | 3408 of 3408 | 100.0% | Windows; overlay checked by eye: every line found, Times New Roman fonts and sizes read |
+
+The overlays are in `review/6.3.1/` next to the repository (not committed).
+
+**Known limits, to be handled in 6.3.2 and 6.3.3.**
+
+- A display equation is several lines: fraction parts, limits and big delimiters have their own baselines. The equation's box will come from SyncTeX.
+- Columns are only split where LaTeX's own two-column mode is on. Side-by-side minipages and `multicol` give one line across both; SyncTeX boxes will separate them.
+- A wide gap inside a line (a right-aligned date, table cells) becomes one space in the text; the positions are still in the spans when the font changes, not otherwise.
+- Rotated text is left out of the lines.

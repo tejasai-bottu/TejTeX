@@ -2,7 +2,7 @@
 
 TejTeX compiles LaTeX source into two outputs: the PDF your LaTeX build already produces, and a Word (DOCX) document that looks as close as possible to that PDF while keeping as much content as possible native and editable. Elements that cannot be reproduced natively are placed as high-quality images at their original positions; whole pages are never turned into images. Your LaTeX source and workflow stay unchanged. See [ADR 0004](docs/decisions/0004-fidelity-goal.md) and the [roadmap](docs/roadmap.md).
 
-**Status: Phase 6.1 (unified PDF + DOCX build) and 6.2 (measured page layout) are complete; 6.3 is next ([docs/phase6-test-report.md](docs/phase6-test-report.md)).** Phase 5 (Advanced document semantics): Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
+**Status: Phase 6.1 (unified PDF + DOCX build) and 6.2 (measured page layout) are complete; 6.3 (element positions) is in progress ([docs/phase6-test-report.md](docs/phase6-test-report.md)).** Phase 5 (Advanced document semantics): Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
 
 What a compiled document contains:
 

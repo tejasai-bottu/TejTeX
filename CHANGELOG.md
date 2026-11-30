@@ -19,6 +19,10 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - A build that fails before `\begin{document}` is tried again without the probe; a build that was already up to date without the probe is run once more with it.
 - `scripts/layout_check.py` compares the model with the positions of the characters in the PDF; `scripts/build_check.py` also compares the pages pixel by pixel.
 
+### 6.3.1 PDF text lines
+- `tejtex.pdftext`: the PDF's text as positioned lines in reading order, with region, column, baseline, font, size and spans.
+- `scripts/text_check.py` compares the lines with `pdftotext -raw` and draws them on the rendered pages.
+
 ## Phase 5 — Advanced document semantics (`6c7a30d`)
 
 - **5.1 Headings.** Heading levels 1–3 are numbered by one outline list linked to the `heading 1`–`3` styles, not by number text, so inserted or moved headings renumber. Starred headings switch the numbering off with `numId` 0.
