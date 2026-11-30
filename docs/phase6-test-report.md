@@ -44,3 +44,62 @@ The DOCX from `tejtex build` is byte-for-byte identical to the DOCX from `tejtex
 - The PDF is found next to the main file, or else as the newest `<name>.pdf` below its folder (latexmk `out_dir`). A `jobname` set in a latexmkrc is not followed.
 - A user's home `latexmkrc` disables the default `-pdf`; its own `pdf_mode` then decides. If it produces no PDF, TejTeX stops with exit code 5 and says so.
 - LaTeX wraps log lines at 79 characters, so long error messages are cut in the summary; the full log is next to the source and shown with `-v`.
+
+## 6.2 Build probe and layout model
+
+Date: 30 November 2026.
+
+### What was built
+
+- `src/tejtex/tex/tejtex-probe.tex`: loaded by latexmk's `-usepretex` in the `class/before` hook (so `\jobname` stays the user's). It writes page geometry, columns, body font and one record per shipped page to the `.log`, from the `begindocument/end` and `shipout/before` hooks. It only writes to the log.
+- `src/tejtex/layout.py`: reads the records (also when TeX wraps log lines at 79 characters), reads every page size from the PDF with pdfminer.six, and builds the layout model in points of 1/72 inch. Fields: [layout.md](layout.md).
+- `tejtex build --layout FILE` writes the model as JSON. `build()` returns it for the later phases. The DOCX does not use it yet.
+- Safety: a LaTeX failure before `\begin{document}` is tried once more without the probe, so the probe can never be the reason a build fails (the layout is then reported as not measured). A build that latexmk considers up to date but whose log has no probe records (the user built with plain latexmk before) is run once more with `-g`.
+
+### Tests
+
+51 new tests: `tests/test_layout.py` (42: record parsing with every wrap position, units, page sizes and rotation from hand-made PDFs, the model, and 7 real LaTeX builds with known geometry) and `tests/test_build.py` (9 more: probe on `TEXINPUTS`, `--layout`, stale log, old kernel, probe failure, preamble failure).
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022, LaTeX 2021-11) | 318 passed (236 from Phases 1–5, 31 from 6.1, 51 new) |
+| Windows 11 laptop (Python 3.14, TeX Live 2026) | 315 passed, 3 skipped (symlinks; 2 console-script tests blocked by Smart App Control) |
+
+### Output validation
+
+**1. The probe does not change the PDF.** `scripts/build_check.py` now also renders both PDFs (plain `latexmk` and `tejtex build`) with `pdftoppm` at 100 dpi and compares every page byte for byte.
+
+| Document | Linux | Windows |
+|---|---|---|
+| `review/paper.tex` (two columns, TikZ, BibTeX, fancyhdr) | same pages, text, fonts and pixels; sources unchanged | same |
+| `tests/data/fields/main.tex` (5-page report) | same | same |
+| XeLaTeX + fontspec (`% !TEX program`) | same | — |
+| LuaLaTeX (`latexmkrc`) | same | — |
+| Deedy résumé, custom class, XeLaTeX (`--engine`) | plain build fails too (font missing) | same |
+
+The project folder after `tejtex build` holds the same files as after plain `latexmk`, plus the `.docx`. The DOCX is byte-for-byte the same as from `tejtex compile`. After a `tejtex build`, plain `latexmk` reports "up-to-date"; after an edit and a plain `latexmk` run (log without records), the next `tejtex build` measures the same layout again.
+
+**2. The layout model matches the PDF.** `scripts/layout_check.py` builds eight documents and compares the model with the positions of the characters in the PDF (read with pdfminer: glyph origins and advance widths). Tolerance 0.3 pt; baselines are grouped to 0.1 pt, which explains the ±0.05 differences.
+
+| Case | Engine | Checks (layout vs PDF) |
+|---|---|---|
+| A4, 11pt, `margin=1in` | pdfTeX | left edge 72.00 / 72.00, right edge 523.28 / 523.28, first baseline, line pitch 13.55 / 13.50, paragraph indent, page-number baseline: all OK |
+| letter, four different margins | pdfTeX | all OK (left 56.69, right edge 526.96) |
+| two columns, `columnsep=20pt` | pdfTeX | all OK, plus column 1 right edge 287.68 / 287.68 and column 2 left edge 307.60 / 307.60 |
+| 12pt article, no geometry | pdfTeX | all OK; the PDF page is A4 while `\paperwidth` is letter, and the model follows the PDF |
+| `\linespread{1.5}` | pdfTeX | all OK (line pitch 17.93 / 17.90) |
+| report, two-sided, `inner=3cm, outer=2cm` | pdfTeX | all OK (page 2 uses the even-page margins) |
+| A4, `margin=1in` | XeTeX | all OK |
+| A4, `margin=1in` | LuaTeX | all OK |
+
+50 of 50 checks pass on Linux and on Windows. In each case 99.9–100% of the characters lie inside the measured text block; the rest are the page numbers in the footer.
+
+Real documents (text block only, since they have floats and headings): `review/paper.tex` 550 of 551 characters inside the block (the other one is the page number); `tests/data/fields/main.tex` 684 of 688; Deedy résumé (Windows, XeLaTeX, custom class) 3408 of 3408.
+
+### Known limits
+
+- LaTeX kernels older than 2020-10 have no hooks; the build works and the layout is reported as not measured. Not tested on a real old installation (the fake-latexmk test covers the code path).
+- MiKTeX is not tested (both machines and CI use TeX Live / TinyTeX).
+- A latexmkrc with its own `$pre_tex_code`, or with a custom `$pdflatex` that drops `%P`, cannot be combined with the probe; in the second case the layout is not measured.
+- The first `tejtex build` after a plain `latexmk` build runs LaTeX completely once more (`-g`).
+- Values are those at `\begin{document}`. Mid-document layout changes and the fonts of headings, captions and footnotes come from the PDF in stage 6.3.

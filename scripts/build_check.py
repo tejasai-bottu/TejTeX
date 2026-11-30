@@ -26,6 +26,12 @@ def fonts(pdf):
     return sorted(l.split()[0].split("+")[-1] for l in out)
 
 
+def pixels(pdf, folder):
+    folder.mkdir()
+    subprocess.run(["pdftoppm", "-r", "100", "-png", str(pdf), str(folder / "p")], capture_output=True)
+    return [f.read_bytes() for f in sorted(folder.iterdir())]
+
+
 def check(src, extra, eng):
     src = Path(src).resolve()
     ok = True
@@ -53,6 +59,7 @@ def check(src, extra, eng):
             ("same pages and size", info(pb) == info(pa), True),
             ("same text", text(pb) == text(pa), True),
             ("same fonts", fonts(pb) == fonts(pa), True),
+            ("same pixels at 100 dpi", pixels(pb, Path(t) / "pb") == pixels(pa, Path(t) / "pa") != [], True),
         ]
         print(src.name, info(pb), fonts(pb))
         for name, got, want in rows:

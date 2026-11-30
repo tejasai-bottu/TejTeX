@@ -5,6 +5,7 @@ import signal
 import subprocess
 from pathlib import Path
 
+from . import layout
 from .compiler import compile_file, paths
 from .errors import Exit, TejtexError
 
@@ -12,6 +13,9 @@ log = logging.getLogger("tejtex")
 MODES = {"pdflatex": "-pdf", "xelatex": "-pdfxe", "lualatex": "-pdflua"}
 MAGIC = re.compile(r"%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*([\w-]+)", re.I)
 ERR = re.compile(r"^(!.*|\S+:\d+: .*)$", re.M)
+USED = "\\ifdefined\\AddToHook\\AddToHook{class/before}"
+PRETEX = "-usepretex=" + USED + "{\\input{tejtex-probe}}\\fi"
+TEX = Path(__file__).parent / "tex"
 
 
 def engine(src):
@@ -32,8 +36,12 @@ def rcfiles(src):
     return [f for f in files if f.is_file()]
 
 
-def command(src, cfg):
+def command(src, cfg, probe=True, force=False):
     cmd = [cfg.latexmk, "-interaction=nonstopmode", "-file-line-error"]
+    if probe:
+        cmd.append(PRETEX)
+    if force:
+        cmd.append("-g")
     e = cfg.engine or engine(src)
     if e in MODES:
         cmd.append(MODES[e])
@@ -55,9 +63,12 @@ def stop(p):
 
 
 def run(cmd, cwd, timeout):
+    log.debug("running %s in %s", " ".join(cmd), cwd)
     kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    env = dict(os.environ)
+    env["TEXINPUTS"] = str(TEX) + os.pathsep + env.get("TEXINPUTS", "")
     try:
-        p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+        p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
     except OSError as e:
         raise TejtexError(f"cannot run latexmk ({cmd[0]}): {e.strerror or e}", Exit.TOOLCHAIN)
     try:
@@ -65,14 +76,27 @@ def run(cmd, cwd, timeout):
     except subprocess.TimeoutExpired:
         stop(p)
         raise TejtexError(f"LaTeX build timed out after {timeout}s", Exit.LIMIT)
-    return p.returncode, out.decode("utf-8", "replace")
+    out = out.decode("utf-8", "replace")
+    log.debug("%s", out)
+    return p.returncode, out
+
+
+def read_log(src, pdf=None):
+    files = [src.with_suffix(".log")]
+    if pdf:
+        files.append(pdf.with_suffix(".log"))
+    for f in files:
+        if f.is_file():
+            return f.read_text("utf-8", "replace")
+    return ""
+
+
+def probed(text):
+    return any(k == "probe" for k, v in layout.records(text))
 
 
 def errors(src, out):
-    log_file = src.with_suffix(".log")
-    text = out
-    if log_file.is_file():
-        text = log_file.read_text("utf-8", "replace")
+    text = read_log(src) or out
     return list(dict.fromkeys(ERR.findall(text)))[:3]
 
 
@@ -86,18 +110,29 @@ def find_pdf(src):
     return max(found, key=lambda f: f.stat().st_mtime)
 
 
-def build_pdf(src, cfg):
-    cmd = command(src, cfg)
-    log.debug("running %s in %s", " ".join(cmd), src.parent)
-    code, out = run(cmd, src.parent, cfg.latex_timeout)
-    log.debug("%s", out)
+def latex(src, cfg, force):
+    probe = True
+    code, out = run(command(src, cfg, force=force), src.parent, cfg.latex_timeout)
+    if code != 0 and not probed(read_log(src)):
+        probe = False
+        code, out = run(command(src, cfg, probe=False, force=True), src.parent, cfg.latex_timeout)
+        if code == 0:
+            log.warning("the LaTeX build works only without the layout probe; the layout is not measured")
     if code != 0:
         msg = f"LaTeX build failed (latexmk exit code {code})"
         lines = errors(src, out)
         if lines:
             msg += ": " + " | ".join(lines)
         raise TejtexError(msg, Exit.CONVERT)
+    return probe
+
+
+def build_pdf(src, cfg):
+    probe = latex(src, cfg, False)
     pdf = find_pdf(src)
+    if pdf and probe and USED not in read_log(src, pdf):
+        latex(src, cfg, True)
+        pdf = find_pdf(src)
     if pdf is None:
         raise TejtexError(f"LaTeX build produced no PDF for {src.name}; check the latexmk settings (pdf_mode, out_dir)", Exit.CONVERT)
     return pdf
@@ -108,5 +143,8 @@ def build(src, out, cfg):
     src = src.resolve()
     pdf = build_pdf(src, cfg)
     log.info("wrote %s", pdf)
+    lay = layout.read(read_log(src, pdf), pdf)
+    if not lay.measured:
+        log.warning("the layout could not be measured (it needs LaTeX 2020-10 or newer and latexmk's standard commands)")
     docx = compile_file(src, out, cfg)
-    return pdf, docx
+    return pdf, docx, lay

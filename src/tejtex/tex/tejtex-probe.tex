@@ -1,0 +1,28 @@
+\ifdefined\tejtexat\else
+\chardef\tejtexat=\catcode`\@
+\makeatletter
+\def\tejtex@w#1#2{\begingroup\let\protect\@unexpandable@protect\immediate\write\m@ne{<tejtex #1=#2/tejtex>}\endgroup}%
+\def\tejtex@d#1{\tejtex@w{#1}{\expandafter\the\csname #1\endcsname}}%
+\AddToHook{begindocument/end}{%
+\tejtex@w{probe}{1}%
+\tejtex@w{pagewidth}{\ifdefined\pdfpagewidth\the\pdfpagewidth\else\ifdefined\pagewidth\the\pagewidth\fi\fi}%
+\tejtex@w{pageheight}{\ifdefined\pdfpageheight\the\pdfpageheight\else\ifdefined\pageheight\the\pageheight\fi\fi}%
+\tejtex@d{paperwidth}\tejtex@d{paperheight}%
+\tejtex@d{hoffset}\tejtex@d{voffset}%
+\tejtex@d{oddsidemargin}\tejtex@d{evensidemargin}%
+\tejtex@d{topmargin}\tejtex@d{headheight}\tejtex@d{headsep}%
+\tejtex@d{textwidth}\tejtex@d{textheight}\tejtex@d{footskip}%
+\tejtex@d{columnwidth}\tejtex@d{columnsep}\tejtex@d{columnseprule}%
+\tejtex@d{marginparwidth}\tejtex@d{marginparsep}%
+\tejtex@d{parindent}\tejtex@d{parskip}\tejtex@d{baselineskip}\tejtex@d{topskip}%
+\tejtex@w{twocolumn}{\if@twocolumn1\else0\fi}%
+\tejtex@w{twoside}{\if@twoside1\else0\fi}%
+\tejtex@w{fontname}{\fontname\font}%
+\tejtex@w{family}{\f@family}\tejtex@w{series}{\f@series}\tejtex@w{shape}{\f@shape}%
+\tejtex@w{encoding}{\f@encoding}\tejtex@w{size}{\f@size pt}%
+\tejtex@w{stretch}{\baselinestretch}%
+\tejtex@w{options}{\ifx\@classoptionslist\relax\else\@classoptionslist\fi}%
+}%
+\AddToHook{shipout/before}{\tejtex@w{page}{\if@twocolumn2\else1\fi,\thepage}}%
+\catcode`\@=\tejtexat
+\fi

@@ -297,3 +297,40 @@ def update(data, root=None):
         if w[0] == "REF":
             v[1] = home[w[1]] if "\\w" in w else text[w[1]]
     return [tuple(v) for v in vals]
+
+PROBE = """<tejtex probe=1/tejtex>
+<tejtex pagewidth=614.295pt/tejtex>
+<tejtex pageheight=794.96999pt/tejtex>
+<tejtex paperwidth=614.295pt/tejtex>
+<tejtex paperheight=794.96999pt/tejtex>
+<tejtex hoffset=0.0pt/tejtex>
+<tejtex voffset=0.0pt/tejtex>
+<tejtex oddsidemargin=-18.06749pt/tejtex>
+<tejtex evensidemargin=-18.06749pt/tejtex>
+<tejtex topmargin=-55.06749pt/tejtex>
+<tejtex headheight=12.0pt/tejtex>
+<tejtex headsep=25.0pt/tejtex>
+<tejtex textwidth=505.89pt/tejtex>
+<tejtex textheight=686.56499pt/tejtex>
+<tejtex footskip=30.0pt/tejtex>
+<tejtex columnwidth=247.94499pt/tejtex>
+<tejtex columnsep=10.0pt/tejtex>
+<tejtex columnseprule=0.0pt/tejtex>
+<tejtex marginparwidth=4.0pt/tejtex>
+<tejtex marginparsep=10.0pt/tejtex>
+<tejtex parindent=10.00002pt/tejtex>
+<tejtex parskip=0.0pt plus 1.0pt/tejtex>
+<tejtex baselineskip=12.0pt/tejtex>
+<tejtex topskip=10.0pt/tejtex>
+<tejtex twocolumn=1/tejtex>
+<tejtex twoside=0/tejtex>
+<tejtex fontname=cmr10/tejtex>
+<tejtex family=cmr/tejtex>
+<tejtex series=m/tejtex>
+<tejtex shape=n/tejtex>
+<tejtex encoding=OT1/tejtex>
+<tejtex size=10pt/tejtex>
+<tejtex stretch=/tejtex>
+<tejtex options=10pt,twocolumn/tejtex>
+<tejtex page=2,1/tejtex>
+"""

@@ -12,6 +12,13 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `scripts/build_check.py` compares a `tejtex build` PDF with a plain latexmk PDF (pages, page size, text, fonts) and checks that sources are unchanged.
 - CI installs TinyTeX so the real LaTeX tests run on Linux and Windows.
 
+### 6.2 Build probe and layout model
+- `tejtex build` loads a probe through latexmk's `-usepretex`; it writes the page geometry, columns, body font and the page labels to the log. Sources and the PDF are unchanged.
+- `tejtex.layout`: the layout model (points of 1/72 inch); page sizes come from the PDF (pdfminer.six, new dependency).
+- `--layout FILE` writes the model as JSON ([docs/layout.md](docs/layout.md)).
+- A build that fails before `\begin{document}` is tried again without the probe; a build that was already up to date without the probe is run once more with it.
+- `scripts/layout_check.py` compares the model with the positions of the characters in the PDF; `scripts/build_check.py` also compares the pages pixel by pixel.
+
 ## Phase 5 — Advanced document semantics (`6c7a30d`)
 
 - **5.1 Headings.** Heading levels 1–3 are numbered by one outline list linked to the `heading 1`–`3` styles, not by number text, so inserted or moved headings renumber. Starred headings switch the numbering off with `numId` 0.

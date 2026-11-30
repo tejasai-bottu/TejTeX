@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import shown
+from helpers import PROBE, shown
 from tejtex import build
 from tejtex.cli import main
 from tejtex.config import Config
@@ -15,12 +15,19 @@ from tejtex.errors import Exit
 FAKE = """
 import json, os, sys, time
 args = sys.argv[1:]
-with open(os.environ["FAKE_RECORD"], "w") as f:
-    json.dump({"args": args, "cwd": os.getcwd()}, f)
+rec = os.environ["FAKE_RECORD"]
+calls = json.load(open(rec)) if os.path.exists(rec) else []
+calls.append({"args": args, "cwd": os.getcwd(), "texinputs": os.environ.get("TEXINPUTS")})
+with open(rec, "w") as f:
+    json.dump(calls, f)
 stem = os.path.splitext(args[-1])[0]
 mode = os.environ.get("FAKE_LATEX", "ok")
-if mode == "fail":
+probe = any(a.startswith("-usepretex=") for a in args)
+force = "-g" in args
+if mode in ("fail", "failpre") or (mode == "break" and probe):
     with open(stem + ".log", "w") as f:
+        if mode == "fail" and probe:
+            f.write("<tejtex probe=1/tejtex>\\n")
         f.write("This is pdfTeX\\n./doc.tex:2: Undefined control sequence.\\n./doc.tex:2: Undefined control sequence.\\n! Emergency stop.\\n")
     sys.exit(12)
 if mode == "slow":
@@ -31,6 +38,13 @@ out = "."
 if mode == "outdir":
     out = "build"
     os.makedirs(out, exist_ok=True)
+if mode != "stale" or force:
+    with open(os.path.join(out, stem + ".log"), "w") as f:
+        f.write("This is pdfTeX, Version 3.14\\n")
+        if probe and mode != "old":
+            f.write("**" + [a for a in args if a.startswith("-usepretex=")][0][11:] + "\\\\input{doc.tex}\\n")
+            f.write("Document Class: article 2021/10/04 v1.4n Standard LaTeX document class\\n")
+            f.write(os.environ.get("FAKE_PROBE", ""))
 with open(os.path.join(out, stem + ".pdf"), "wb") as f:
     f.write(b"%PDF-1.5 fake")
 """
@@ -68,6 +82,7 @@ def latexmk(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("FAKE_RECORD", str(tmp_path / "record.json"))
     monkeypatch.setenv("FAKE_AST", json.dumps(AST))
+    monkeypatch.setenv("FAKE_PROBE", PROBE)
     if os.name == "nt":
         py = tmp_path / "fakelatexmk.py"
         py.write_text(FAKE)
@@ -89,8 +104,12 @@ def doc(tmp_path):
     return f
 
 
-def record(tmp_path):
+def calls(tmp_path):
     return json.loads((tmp_path / "record.json").read_text())
+
+
+def record(tmp_path):
+    return calls(tmp_path)[-1]
 
 
 def flags(src):
@@ -98,7 +117,7 @@ def flags(src):
 
 
 def test_default_mode_is_pdf(doc, latexmk):
-    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", "-pdf", "doc.tex"]
+    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "-pdf", "doc.tex"]
 
 
 @pytest.mark.parametrize("prog,flag", [("xelatex", "-pdfxe"), ("lualatex", "-pdflua"), ("pdflatex", "-pdf"), ("XeLaTeX", "-pdfxe")])
@@ -118,6 +137,7 @@ def test_magic_comment_only_at_top(doc, latexmk):
 
 
 def test_unknown_program(doc, latexmk, caplog):
+    caplog.set_level("WARNING", logger="tejtex")
     doc.write_text("% !TEX program = context\nx\n", encoding="utf-8")
     assert flags(doc)[-2] == "-pdf"
     assert "unknown TeX program" in caplog.text
@@ -126,7 +146,7 @@ def test_unknown_program(doc, latexmk, caplog):
 @pytest.mark.parametrize("name", ["latexmkrc", ".latexmkrc"])
 def test_project_rc_sets_mode(doc, latexmk, name):
     (doc.parent / name).write_text("$pdf_mode = 5;\n")
-    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", "doc.tex"]
+    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "doc.tex"]
 
 
 def test_home_rc_sets_mode(doc, latexmk):
@@ -236,6 +256,79 @@ def test_docx_failure_keeps_pdf(doc, latexmk, fake, monkeypatch):
     assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake]) == Exit.CONVERT
     assert doc.with_suffix(".pdf").is_file()
     assert not doc.with_suffix(".docx").exists()
+
+
+def test_latex_fails_in_document_runs_once(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "fail")
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake]) == Exit.CONVERT
+    assert len(calls(tmp_path)) == 1
+
+
+def test_latex_fails_in_preamble_is_tried_without_probe(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "failpre")
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake]) == Exit.CONVERT
+    a, b = calls(tmp_path)
+    assert build.PRETEX in a["args"] and "-g" not in a["args"]
+    assert build.PRETEX not in b["args"] and "-g" in b["args"]
+    assert not doc.with_suffix(".docx").exists()
+
+
+def test_probe_breaks_build(doc, latexmk, fake, monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("FAKE_LATEX", "break")
+    out = tmp_path / "l.json"
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "--layout", str(out)]) == Exit.OK
+    assert len(calls(tmp_path)) == 2
+    assert build.PRETEX not in record(tmp_path)["args"]
+    assert "works only without the layout probe" in caplog.text
+    assert json.loads(out.read_text())["measured"] is False
+    assert doc.with_suffix(".docx").is_file()
+
+
+def test_probe_is_on_texinputs(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.delenv("TEXINPUTS", raising=False)
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
+    assert record(tmp_path)["texinputs"] == str(build.TEX) + os.pathsep
+    assert (build.TEX / "tejtex-probe.tex").is_file()
+
+
+def test_texinputs_is_kept(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("TEXINPUTS", "mine")
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
+    assert record(tmp_path)["texinputs"] == str(build.TEX) + os.pathsep + "mine"
+
+
+def test_layout_file(doc, latexmk, fake, tmp_path):
+    out = tmp_path / "l.json"
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "--layout", str(out), "-q"]) == Exit.OK
+    assert len(calls(tmp_path)) == 1
+    lay = json.loads(out.read_text())
+    assert lay["measured"] is True
+    assert (lay["engine"], lay["cls"], lay["options"]) == ("pdftex", "article", ["10pt", "twocolumn"])
+    assert (lay["width"], lay["left"], lay["text_width"], lay["right"]) == (612.0, 54.0, 504.0, 54.0)
+    assert lay["columns"] == 2
+
+
+def test_layout_bad_path(doc, latexmk, fake, tmp_path):
+    out = tmp_path / "no" / "l.json"
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "--layout", str(out)]) == Exit.FILE
+
+
+def test_stale_log_forces_a_probed_run(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "stale")
+    doc.with_suffix(".log").write_text("This is pdfTeX, Version 3.14\n**doc.tex\n")
+    lay = build.build(doc, None, Config(latexmk=latexmk, pandoc=fake))[2]
+    a, b = calls(tmp_path)
+    assert "-g" not in a["args"] and "-g" in b["args"]
+    assert build.PRETEX in b["args"]
+    assert lay.measured
+
+
+def test_old_kernel(doc, latexmk, fake, monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("FAKE_LATEX", "old")
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake]) == Exit.OK
+    assert len(calls(tmp_path)) == 2
+    assert "could not be measured" in caplog.text
+    assert doc.with_suffix(".docx").is_file()
 
 
 def test_bad_latex_timeout():
