@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)). Phase 6: 6.1 (unified build) and 6.2 (build probe, layout model: [layout.md](layout.md)) complete ([phase6-test-report.md](phase6-test-report.md)); 6.3 element positions: 6.3.1 PDF text lines complete; 6.3.2 SyncTeX boxes and 6.3.3 element map next.
+Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)). Phase 6: 6.1 (unified build) and 6.2 (build probe, layout model: [layout.md](layout.md)) complete ([phase6-test-report.md](phase6-test-report.md)); 6.3 element positions: 6.3.1 PDF text lines and 6.3.2 SyncTeX complete; 6.3.3 element map next. Phase 7 starts only after 6.3 is validated on the [corpus](../corpus/README.md).
 
 | Phase | Name | Main work | Done when |
 |---|---|---|---|

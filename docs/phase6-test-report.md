@@ -128,6 +128,7 @@ Nothing uses the lines yet; `tejtex build` and its outputs are unchanged.
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 340 passed |
 | Windows 11 laptop (Python 3.14, TeX Live 2026) | 339 passed, 1 skipped (symlinks) |
+| GitHub Actions run 46490683300, commit `607aba8` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
 
 **Output validation.** `scripts/text_check.py` builds a copy of a document and compares the lines with `pdftotext -raw`, an independent reader that returns the text in the order TeX wrote it. With `--overlay` it draws every line on the rendered page with its number in reading order (blue left column, green right column, red full width, purple header and footer).
 
@@ -147,3 +148,80 @@ The overlays are in `review/6.3.1/` next to the repository (not committed).
 - Columns are only split where LaTeX's own two-column mode is on. Side-by-side minipages and `multicol` give one line across both; SyncTeX boxes will separate them.
 - A wide gap inside a line (a right-aligned date, table cells) becomes one space in the text; the positions are still in the spans when the font changes, not otherwise.
 - Rotated text is left out of the lines.
+
+### 6.3.2 SyncTeX
+
+Date: 30 November 2026.
+
+**What was built.**
+
+- `tejtex build` adds `-synctex=1` to the probed LaTeX run. The fallback run without the probe does not have it. If the build is up to date but has no SyncTeX file, LaTeX is run once more (`-g`), as for missing probe records.
+- `src/tejtex/synctex.py` reads `main.synctex.gz` (or `.synctex`) next to the PDF: the input files, and for every page the boxes, positions, kerns, glue, rules and math marks with their source file and line. Coordinates are converted to points from the top-left of the page (XeLaTeX's one-inch offsets included). The interface (`spots`, `boxes`, `maths`) and what a source line means are described in [layout.md](layout.md).
+- Two corrections for what the engines write: the first word of every line of a paragraph is tagged by pdfTeX with the paragraph's last source line, so it takes the line of the text that follows it; LuaTeX gives a vertical box's position at its top instead of its bottom, so a vertical box's frame is taken from the boxes inside it.
+- Graceful handling: no file, a file older than the PDF, a file that is not gzip, a gzip cut off in the middle, a page cut off in the middle, garbage records. None of these raises; pages that were read completely are kept; `ok`, `complete` and `why` say what happened. Nothing in the build depends on the result yet.
+- Found while validating: in a display equation a superscript could be attached to the numerator above it instead of the line it belongs to. `pdftext` now attaches a script to the line it touches horizontally.
+- Found by the corpus: a list, footnote, image or link inside `abstract` stopped the DOCX step with an internal error (Phase 3 bug). Fixed in `ir/build.py`, with a test that fails on the old code.
+
+**Tests.** 102 new tests.
+
+- `tests/test_synctex.py` (85): 17 on hand-made SyncTeX data (records, nesting, units, XDV offsets, magnification, plain and gzip files, relative input paths, forms and unknown records, missing, stale, cut-off and damaged files) and 68 on a real document built with **pdfLaTeX, XeLaTeX and LuaLaTeX** (`tests/data/sync/main.tex`: two columns, section, paragraph over several lines, inline math, footnote, numbered equation with a fraction, `align`, float with image and caption, booktabs table, TikZ picture, second column, second page). Every check compares SyncTeX with the positions of the glyphs read from the PDF.
+- `tests/test_papers.py` (13): the corpus, see below.
+- `tests/test_build.py` (+2), `tests/test_pdftext.py` (+1), `tests/test_integration.py` (+1).
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 435 passed, 7 skipped: corpus papers whose packages or class are not installed there (siunitx, algorithm, luaotfload, and the five publisher-class samples) |
+| Windows 11 laptop (Python 3.14, TeX Live 2026) | 441 passed, 1 skipped (symlinks). All twelve corpus papers and all three engines run here |
+
+**What the real-document tests establish, for all three engines.**
+
+| Element | Checked against the PDF | Result |
+|---|---|---|
+| Section heading, paragraph text, text after inline math, caption text, last line, text in the second column, text on the second page | The source line's place has the baseline of the PDF line that contains the marker word, on the same page, and overlaps it horizontally | pass |
+| Text is not mapped to other lines | The place of one marker is not reported for four other source lines | pass |
+| Columns and pages | Column-two text lies right of the measured gutter; page-two text is on page 2; paragraph text stays inside column one | pass |
+| Footnote | Its source line has two places: at the mark and, more than 100 pt lower, at the footnote text | pass |
+| Numbered equation | The largest box of the `\end{equation}` line contains the main line, the superscript, both fraction parts and the number; its baseline is the main line's | pass |
+| `align` | Two full-width row boxes whose baselines are the two rows in the PDF | pass |
+| Image | A line box 2 cm high (the image's height) on the `\includegraphics` line; the float box of `\end{figure}` contains it and the caption and is one column wide | pass |
+| Table | Rows have different baselines and the same left and right edge; the first cell's box ends before the second cell's text; the second cell has its own place | pass |
+| TikZ | The picture's box has the picture's height (1 cm plus line width) and contains the node text | pass |
+| Inline math | Exactly one math range on the line, inside the line; its source line is right under pdfLaTeX and XeLaTeX | pass (LuaLaTeX: position only) |
+
+**Validation on real documents.** `scripts/sync_check.py` builds a copy of a document and reports (a) how many of the PDF's text lines sit on a line box that SyncTeX knows and (b) for every word that occurs exactly once in the source and exactly once in the PDF, whether the PDF line with that word is at the place SyncTeX gives for the word's source line. With `--overlay` it draws the places with their source line numbers.
+
+| Document | Engine | Text lines on a SyncTeX box | Unique words at their source line | Machine |
+|---|---|---|---|---|
+| `tests/data/sync/main.tex` | pdfLaTeX | 22 of 22 | 24 of 24 | Linux, Windows |
+| same | XeLaTeX | 21 of 22 | 23 of 24 (the TikZ node) | Linux, Windows |
+| same | LuaLaTeX | 22 of 22 | 24 of 24 | Linux, Windows |
+| `review/paper.tex` | pdfLaTeX | 29 of 29 | 12 of 15, 1 on a neighbouring line, 2 not found (`\title` and `\author` text) | Linux, Windows |
+| `tests/data/fields/main.tex` | pdfLaTeX | 33 of 33 | 4 of 4 | Linux |
+| Deedy résumé, custom class | XeLaTeX | 66 of 66 | 153 of 154 | Windows |
+
+The overlay of the test document was checked by eye (`review/6.3.2/`): the three source lines of the first paragraph are separate pieces of the visual lines, each table cell, each equation row, the TikZ picture and the footnote have their own boxes.
+
+`scripts/build_check.py` was run again with SyncTeX on: the PDFs of `review/paper.tex`, `tests/data/fields/main.tex`, the test document (all three engines) and the Deedy résumé render to the same pixels as with plain `latexmk`, and the sources are unchanged. The only new file in the project folder is `main.synctex.gz`.
+
+**Known limits.**
+
+- The horizontal range of running text is accurate to about one word, not to the character. Exact extents come from the glyphs (6.3.3).
+- Text typed in the preamble or in a macro and typeset elsewhere (`\title`, `\author`, `\newcommand` bodies) is tagged with the line where it is typeset.
+- Positions inside a TikZ picture are not reliable (XeLaTeX reports node text at the picture's origin). Only the picture's box is used.
+- LuaLaTeX gives no usable source line for mathematics.
+- An image has no record of its own.
+- A setup that cannot write SyncTeX data (a custom engine command) is rebuilt with `-g` on every `tejtex build`, because TejTeX cannot tell it from a build that simply lacks the file.
+- The fallback build without the probe has no SyncTeX data.
+- Not yet mapped and not claimed: which IR element each place belongs to. That is 6.3.3.
+
+## Benchmark corpus
+
+Started on 30 November 2026: [corpus/README.md](../corpus/README.md). Seven papers written for TejTeX are in the repository; five publisher-class samples (IEEEtran conference and journal, elsarticle, REVTeX, acmart) are read from the TeX distribution. `scripts/corpus_check.py --write` produced [corpus/STATUS.md](../corpus/STATUS.md) on the Windows laptop, where all twelve build.
+
+What the first run showed:
+
+- All twelve papers build with `tejtex build`; every PDF is pixel-identical to the plain `latexmk` PDF; no source file changes; the layout is measured; SyncTeX data is complete.
+- The REVTeX sample crashed the DOCX step (the abstract bug above). Fixed.
+- The REVTeX sample is reported with one column although it is set in two: the class builds the columns itself and LaTeX's two-column switch stays off. Its text lines are therefore not split into columns yet. This must be solved in 6.3.3. (acmart also reports one column at `\begin{document}`, but its pages are reported with two, which is what the line reader uses.)
+- Placeholders still in the Word output: 27 in the ACM sample, 23 in the REVTeX sample, 0 to 4 in the others. These are the constructs later phases have to convert.
+- On Linux five of the seven repository papers build (the other two need packages that are not installed there); the samples need the publisher classes.

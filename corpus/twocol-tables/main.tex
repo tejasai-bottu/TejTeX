@@ -1,0 +1,105 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.75in,columnsep=0.25in]{geometry}
+\usepackage{booktabs,multirow,tabularx,graphicx,array}
+\title{A Comparison of Indexing Strategies for Sparse Retrieval}
+\author{C. Engineer\thanks{Corresponding author.}\\Systems Laboratory \and D. Analyst\\Data Group}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We compare three indexing strategies for sparse retrieval on four public
+collections. Block-max pruning gives the best latency at equal recall, while
+impact ordering needs the least memory.\footnote{All numbers are medians of
+five runs on the same machine.}
+\end{abstract}
+
+\section{Introduction}
+Inverted indexes remain the backbone of text retrieval. Their cost is
+dominated by posting-list traversal, and many strategies try to skip
+postings that cannot enter the top results.\footnote{We only consider
+disjunctive queries.} This paper measures three of them under the same
+conditions and reports latency, recall and memory.
+
+Table~\ref{tab:collections} lists the collections. Table~\ref{tab:results}
+gives the main results and Table~\ref{tab:wide} breaks latency down by query
+length.
+
+\begin{table}[t]
+\centering
+\caption{Collections used in the experiments.}\label{tab:collections}
+\begin{tabular}{lrrr}
+\toprule
+Collection & Documents & Terms & Size (GB) \\
+\midrule
+News-A   &  1\,203\,417 &  2.1M &  3.4 \\
+Web-B    & 25\,480\,112 & 18.7M & 71.9 \\
+Forum-C  &  8\,841\,823 &  6.3M & 12.6 \\
+Patent-D &  3\,118\,274 &  4.8M & 28.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}
+Each strategy is run with the same scoring function and the same top-$k$
+heap. We report the mean latency per query in milliseconds and the recall
+at rank ten against an exhaustive run.
+
+\begin{table}[t]
+\centering
+\caption{Latency (ms) and recall by strategy. Best values in bold.}\label{tab:results}
+\begin{tabular}{llcc}
+\toprule
+Collection & Strategy & Latency & Recall@10 \\
+\midrule
+\multirow{3}{*}{News-A}
+  & Exhaustive   & 41.2 & 1.000 \\
+  & Block-max    & \textbf{6.8} & 0.998 \\
+  & Impact order & 9.1 & 0.991 \\
+\midrule
+\multirow{3}{*}{Web-B}
+  & Exhaustive   & 512.7 & 1.000 \\
+  & Block-max    & \textbf{58.3} & 0.997 \\
+  & Impact order & 74.0 & 0.989 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Latency in milliseconds by query length. The last column is the
+speed-up of block-max pruning over the exhaustive run.}\label{tab:wide}
+\begin{tabularx}{\textwidth}{l*{3}{>{\centering\arraybackslash}X}*{3}{>{\centering\arraybackslash}X}r}
+\toprule
+ & \multicolumn{3}{c}{News-A} & \multicolumn{3}{c}{Web-B} & \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Query length & Exh. & Block & Impact & Exh. & Block & Impact & Speed-up \\
+\midrule
+1--2 terms & 12.4 & 3.1 & 3.9 & 140.2 & 22.6 & 30.1 & 6.2$\times$ \\
+3--4 terms & 38.9 & 6.5 & 8.8 & 498.3 & 55.9 & 71.2 & 8.9$\times$ \\
+5+ terms   & 96.1 & 13.7 & 19.4 & 1203.5 & 121.4 & 160.8 & 9.9$\times$ \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Results}
+Block-max pruning is fastest on every collection. The gain grows with query
+length because long queries have more low-impact terms whose blocks can be
+skipped. Impact ordering loses some recall, since it stops before all
+postings are seen, but it stores no block metadata.\footnote{The metadata
+adds between four and seven percent to the index size.}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\linewidth,height=3cm]{plot}
+\caption{Placeholder for the latency distribution on Web-B.}\label{fig:latency}
+\end{figure}
+
+Figure~\ref{fig:latency} shows that the tail is short for both pruning
+strategies. The exhaustive run has a long tail, driven by a few queries
+with very common terms.
+
+\section{Conclusion}
+For latency-sensitive services block-max pruning is the better default.
+Impact ordering is attractive when memory is the binding constraint. A
+natural next step is to combine both, using impact order inside blocks.
+\end{document}

@@ -1,0 +1,35 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{TeX Gyre Cursor}
+\setmathfont{TeX Gyre Termes Math}
+\title{Naïve Bayes for Multilingual Café Reviews}
+\author{H. Linguïst\\Zürich · São Paulo}
+\date{}
+\begin{document}
+\maketitle
+\section{Données}
+Les avis proviennent de cafés à Zürich, São Paulo et Kraków. Each review is
+tokenised after Unicode normalisation, so that “café” and “café” (with a
+combining accent) map to the same token. Names such as Łódź, Åsa and Dvořák
+are kept as they are.
+
+\section{Model}
+For a review with tokens $w_1, …, w_m$ the class score is
+\begin{equation}
+  \log p(c \mid w) ∝ \log π_c + \sum_{i=1}^{m} \log θ_{c, w_i},
+  \qquad θ_{c,w} = \frac{n_{c,w} + α}{n_c + α |V|},
+\end{equation}
+with smoothing $α > 0$ and vocabulary $V$. {\sffamily Sans-serif text} and
+\texttt{monospaced text} use the other two families.
+
+\section{Ergebnisse}
+Die Genauigkeit liegt bei 87 % für Deutsch, 84 % für Português und 81 % für
+Polski. Greek letters in text: α, β, γ; an arrow →, and in mathematics $x ⇒ y$; a
+dash — and an ellipsis …
+\end{document}

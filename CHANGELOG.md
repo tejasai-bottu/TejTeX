@@ -23,6 +23,19 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `tejtex.pdftext`: the PDF's text as positioned lines in reading order, with region, column, baseline, font, size and spans.
 - `scripts/text_check.py` compares the lines with `pdftotext -raw` and draws them on the rendered pages.
 
+### 6.3.2 SyncTeX
+- `tejtex build` runs LaTeX with `-synctex=1` (probed builds only); the PDF stays pixel-identical.
+- `tejtex.synctex`: reads `.synctex.gz` or `.synctex` from pdfLaTeX, XeLaTeX and LuaLaTeX; `spots`, `boxes` and `maths` map source lines to places on the page. Missing, stale, damaged or cut-off files are reported and never fail a build.
+- A build whose SyncTeX file is missing is run once more, like a build without probe records.
+- `tejtex.pdftext`: a superscript or subscript now joins the line it touches (it could join a fraction part above it).
+- Fixed: a list, footnote, image or link inside `abstract` stopped the DOCX step with an internal error (found by the REVTeX sample of the corpus).
+- `scripts/sync_check.py` checks the mapping on real documents and draws it.
+
+### Benchmark corpus
+- `corpus/`: seven papers written for TejTeX (equations, two columns, tables, TikZ and pgfplots, report structure, custom packages, XeLaTeX, LuaLaTeX) and five publisher-class samples read from the TeX distribution (IEEEtran conference and journal, elsarticle, REVTeX, acmart).
+- `scripts/corpus_check.py` measures every paper; `corpus/STATUS.md` holds the result; `tests/test_papers.py` checks the invariants.
+- CI installs the LaTeX packages the tests and the corpus need.
+
 ## Phase 5 — Advanced document semantics (`6c7a30d`)
 
 - **5.1 Headings.** Heading levels 1–3 are numbered by one outline list linked to the `heading 1`–`3` styles, not by number text, so inserted or moved headings renumber. Starred headings switch the numbering off with `numId` 0.

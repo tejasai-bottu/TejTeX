@@ -1,0 +1,87 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{tikz,pgfplots,subcaption}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\pgfplotsset{compat=1.17}
+\title{Pipeline Diagrams and Learning Curves}
+\author{E. Designer}
+\date{}
+\begin{document}
+\maketitle
+\section{Overview}
+The system has three stages. Figure~\ref{fig:pipeline} shows how data moves
+between them, and Figure~\ref{fig:curves} reports the learning curves of the
+two model sizes.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=14mm and 18mm,
+  box/.style={draw, rounded corners, minimum width=26mm, minimum height=9mm, fill=blue!8},
+  dec/.style={draw, diamond, aspect=2, inner sep=1pt, fill=orange!15},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box] (in) {Ingest};
+\node[box, right=of in] (clean) {Clean};
+\node[dec, right=of clean] (ok) {valid?};
+\node[box, below=of ok] (fix) {Repair};
+\node[box, right=of ok] (train) {Train};
+\draw[arr] (in) -- (clean);
+\draw[arr] (clean) -- (ok);
+\draw[arr] (ok) -- node[above] {yes} (train);
+\draw[arr] (ok) -- node[right] {no} (fix);
+\draw[arr] (fix) -| (clean);
+\end{tikzpicture}
+\caption{The three stages of the pipeline with the repair loop.}\label{fig:pipeline}
+\end{figure}
+
+Records that fail validation go through the repair step and are cleaned
+again. In practice fewer than two percent of the records take this path.
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth, height=5cm, xlabel={Epoch}, ylabel={Loss},
+  legend pos=north east, grid=major]
+\addplot[blue, thick, mark=*] coordinates {(1,2.1) (2,1.4) (3,1.0) (4,0.8) (5,0.7) (6,0.65)};
+\addplot[red, thick, dashed, mark=square*] coordinates {(1,2.3) (2,1.7) (3,1.3) (4,1.1) (5,1.0) (6,0.95)};
+\legend{Large, Small}
+\end{axis}
+\end{tikzpicture}
+\caption{Training loss.}\label{fig:loss}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth, height=5cm, xlabel={Epoch}, ylabel={Accuracy (\%)},
+  legend pos=south east, grid=major, ymin=50, ymax=100]
+\addplot[blue, thick, mark=*] coordinates {(1,61) (2,74) (3,82) (4,87) (5,90) (6,91)};
+\addplot[red, thick, dashed, mark=square*] coordinates {(1,58) (2,68) (3,75) (4,80) (5,83) (6,84)};
+\legend{Large, Small}
+\end{axis}
+\end{tikzpicture}
+\caption{Validation accuracy.}\label{fig:acc}
+\end{subfigure}
+\caption{Learning curves of the two model sizes.}\label{fig:curves}
+\end{figure}
+
+The large model reaches the accuracy of the small one after three epochs
+(Figure~\ref{fig:acc}) and keeps a lower loss throughout
+(Figure~\ref{fig:loss}).
+
+\section{A small state machine}
+The scheduler is the automaton
+\begin{center}
+\begin{tikzpicture}[->, >=Stealth, node distance=28mm, thick,
+  state/.style={draw, circle, minimum size=11mm}]
+\node[state] (idle) {idle};
+\node[state, right of=idle] (run) {run};
+\node[state, right of=run] (done) {done};
+\path (idle) edge[bend left] node[above] {start} (run)
+      (run) edge[bend left] node[below] {pause} (idle)
+      (run) edge node[above] {finish} (done)
+      (run) edge[loop above] node {tick} (run);
+\end{tikzpicture}
+\end{center}
+which is small enough to check by hand.
+\end{document}

@@ -1,0 +1,118 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\title{Gradient Flows and Spectral Bounds for Regularised Estimators}
+\author{A. Researcher \and B. Colleague}
+\date{March 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+We study a family of regularised least-squares estimators and derive spectral
+bounds on their risk. The analysis combines a gradient-flow argument with a
+matrix concentration inequality, and the resulting rates are tight up to
+logarithmic factors.
+\end{abstract}
+
+\section{Setting}\label{sec:setting}
+Let $X \in \R^{n \times d}$ be a design matrix with rows $x_1, \dots, x_n$ and
+let $y = X\theta^\star + \varepsilon$, where $\varepsilon \sim
+\mathcal{N}(0, \sigma^2 I_n)$. For $\lambda > 0$ the ridge estimator is
+\begin{equation}\label{eq:ridge}
+  \hat\theta_\lambda
+  = \argmin_{\theta \in \R^d}
+    \left\{ \frac{1}{2n} \norm{y - X\theta}_2^2
+            + \frac{\lambda}{2} \norm{\theta}_2^2 \right\}
+  = \bigl( \hat\Sigma + \lambda I_d \bigr)^{-1} \frac{X^\top y}{n},
+\end{equation}
+with $\hat\Sigma = X^\top X / n$ the empirical covariance.
+
+\begin{definition}[Effective dimension]\label{def:deff}
+For a positive semi-definite matrix $\Sigma$ with eigenvalues
+$\mu_1 \ge \mu_2 \ge \dots \ge \mu_d \ge 0$ we set
+\[
+  d_\lambda(\Sigma) = \tr\bigl( \Sigma (\Sigma + \lambda I)^{-1} \bigr)
+  = \sum_{j=1}^{d} \frac{\mu_j}{\mu_j + \lambda}.
+\]
+\end{definition}
+
+\section{Main results}
+\begin{theorem}[Risk bound]\label{thm:risk}
+Under the model of Section~\ref{sec:setting}, for every $\lambda > 0$,
+\begin{align}
+  \E \norm{\hat\theta_\lambda - \theta^\star}_{\Sigma}^2
+  &= \underbrace{\lambda^2 \, {\theta^\star}^{\!\top}
+       (\Sigma + \lambda I)^{-1} \Sigma (\Sigma + \lambda I)^{-1} \theta^\star}_{\text{bias}}
+     + \underbrace{\frac{\sigma^2}{n} \tr\bigl( \Sigma^2 (\Sigma + \lambda I)^{-2} \bigr)}_{\text{variance}}
+     \label{eq:decomp} \\
+  &\le \lambda \norm{\theta^\star}_2^2 + \frac{\sigma^2 \, d_\lambda(\Sigma)}{n}.
+     \label{eq:bound}
+\end{align}
+\end{theorem}
+
+\begin{proof}
+Write $A_\lambda = (\Sigma + \lambda I)^{-1}$. Since $A_\lambda \Sigma
+\preceq I$ and $\lambda A_\lambda \preceq I$, the first term of
+\eqref{eq:decomp} is at most $\lambda \norm{\theta^\star}_2^2$. For the second
+term we use $\Sigma^2 A_\lambda^2 \preceq \Sigma A_\lambda$ and
+Definition~\ref{def:deff}.
+\end{proof}
+
+The gradient flow $\dot\theta(t) = -\nabla L(\theta(t))$ started at zero has
+the closed form
+\begin{equation}\label{eq:flow}
+  \theta(t) = \bigl( I - e^{-t \hat\Sigma} \bigr) \hat\Sigma^{\dagger}
+              \frac{X^\top y}{n},
+  \qquad
+  \frac{\partial}{\partial t} \theta(t)
+  = e^{-t\hat\Sigma} \, \frac{X^\top y}{n},
+\end{equation}
+so that early stopping at time $t$ acts like ridge with $\lambda \approx 1/t$.
+
+\begin{lemma}\label{lem:cases}
+The spectral filter $g_t(\mu) = (1 - e^{-t\mu})/\mu$ satisfies
+\[
+  g_t(\mu) \le
+  \begin{cases}
+    t, & 0 \le \mu \le 1/t, \\[2pt]
+    1/\mu, & \mu > 1/t,
+  \end{cases}
+  \qquad\text{and}\qquad
+  \sup_{\mu \ge 0} \, \mu \, g_t(\mu) = 1 .
+\]
+\end{lemma}
+
+In matrix form, with $U \Lambda U^\top$ the eigendecomposition of
+$\hat\Sigma$,
+\[
+  \begin{pmatrix} \hat\theta_1 \\ \vdots \\ \hat\theta_d \end{pmatrix}
+  = U
+  \begin{pmatrix}
+    g_t(\mu_1) & 0 & \cdots & 0 \\
+    0 & g_t(\mu_2) & \cdots & 0 \\
+    \vdots & \vdots & \ddots & \vdots \\
+    0 & 0 & \cdots & g_t(\mu_d)
+  \end{pmatrix}
+  U^\top \frac{X^\top y}{n},
+  \qquad
+  \bm{v} = \int_{0}^{\infty} e^{-s \hat\Sigma} \, \bm{b} \, \mathrm{d}s .
+\]
+Combining Theorem~\ref{thm:risk}, Lemma~\ref{lem:cases} and
+\eqref{eq:flow} gives, for $t = 1/\lambda$,
+\begin{multline*}
+  \E \norm{\theta(t) - \theta^\star}_\Sigma^2
+  \le \frac{1}{t} \norm{\theta^\star}_2^2
+  + \frac{\sigma^2}{n} \sum_{j=1}^{d} \min\{1, t \mu_j\}^2 \\
+  \le \frac{1}{t} \norm{\theta^\star}_2^2
+  + \frac{4 \sigma^2}{n} \, d_{1/t}(\Sigma)
+  + O\!\left( \sqrt{\frac{\log(1/\delta)}{n}} \right).
+\end{multline*}
+\end{document}

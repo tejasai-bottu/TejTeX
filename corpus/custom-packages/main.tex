@@ -1,0 +1,80 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[authoryear,round]{natbib}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\definecolor{accent}{RGB}{0,90,160}
+\hypersetup{colorlinks=true, linkcolor=accent, citecolor=accent, urlcolor=accent}
+\lstset{basicstyle=\ttfamily\small, numbers=left, numberstyle=\tiny, frame=single, breaklines=true}
+\newcommand{\tool}[1]{\textsc{#1}}
+\newcommand{\complexity}[1]{\mathcal{O}\!\left(#1\right)}
+\newenvironment{keypoint}{\begin{quote}\itshape\color{accent}}{\end{quote}}
+\sisetup{separate-uncertainty=true}
+\title{Measuring Cache Behaviour of a Merge Routine}
+\author{G. Hacker}
+\date{}
+\begin{document}
+\maketitle
+\section{Introduction}
+Merging sorted runs is the inner loop of external sorting. \tool{Fastmerge}
+follows the layout proposed by \citet{knuth1998} and the branch-free
+comparison of \citet{sanders2004}; see also \citep{graefe2006}. We measure it
+on arrays of \SI{64}{\mebi\byte} to \SI{4}{\gibi\byte}.
+
+\begin{keypoint}
+The merge runs in $\complexity{n \log k}$ time for $k$ runs of total length
+$n$ and touches each cache line once per pass.
+\end{keypoint}
+
+\section{Method}\label{sec:method}
+\Cref{alg:merge} gives the routine. Timings use the cycle counter and are
+reported as mean and standard deviation of ten runs, for example
+\SI{3.42(5)}{\nano\second} per element at $k = 8$ and a miss rate of
+\SI{0.8}{\percent}.
+
+\begin{algorithm}
+\caption{Merging $k$ sorted runs with a tournament tree}\label{alg:merge}
+\begin{algorithmic}[1]
+\Require runs $R_1, \dots, R_k$, output buffer $B$
+\State build tournament tree $T$ over the heads of the runs
+\While{$T$ is not empty}
+  \State $(v, i) \gets$ winner of $T$
+  \State append $v$ to $B$
+  \If{$R_i$ has another element}
+    \State replace the leaf of $R_i$ and replay its path
+  \Else
+    \State remove the leaf of $R_i$
+  \EndIf
+\EndWhile
+\State \Return $B$
+\end{algorithmic}
+\end{algorithm}
+
+The measurement harness is short:
+\begin{lstlisting}[language=C, caption={Timing one merge.}, label=lst:timing]
+uint64_t t0 = rdtsc();
+size_t n = merge(runs, k, out);
+uint64_t t1 = rdtsc();
+printf("%.2f cycles/element\n", (double)(t1 - t0) / n);
+\end{lstlisting}
+
+\section{Checklist}
+Before each run we
+\begin{enumerate}[label=(\alph*), itemsep=2pt]
+  \item pin the process to one core,
+  \item disable frequency scaling, and
+  \item warm the page cache, as in \cref{lst:timing}.
+\end{enumerate}
+The code is at \url{https://example.org/fastmerge}. Results for
+\cref{sec:method} follow \citet{graefe2006}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}

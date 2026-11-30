@@ -817,6 +817,10 @@ class Builder:
 
 def build(ast, rep, src, cfg):
     b = Builder(rep, src, cfg)
+    ab = ast.get("meta", {}).get("abstract", {})
+    if ab.get("t") == "MetaBlocks":
+        for n in ab["c"]:
+            b.visit(n, 1, [])
     for n in ast["blocks"]:
         b.visit(n, 1, [])
     b.bibfile(src)

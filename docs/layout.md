@@ -39,3 +39,29 @@ All lengths are in points of 1/72 inch (the unit of PDF and Word), rounded to 0.
 ## Text lines
 
 `tejtex.pdftext.read(pdf, layout)` returns, for every page, the lines of text in reading order. A line has `page`, `region` (`head`, `body`, `foot`, `margin`), `column` (0 full width, 1 left, 2 right), `x0`, `x1`, `y` (baseline, measured from the top of the page), `font`, `size`, `text` and `spans` (runs in one font and size with their own `x0`, `x1`). Stage 6.3.3 matches these lines with the elements of the IR. Limits are listed in [phase6-test-report.md](phase6-test-report.md).
+
+## SyncTeX: from source lines to places on the page
+
+`tejtex build` asks LaTeX for SyncTeX data (`-synctex=1`). LaTeX then writes `main.synctex.gz` next to the PDF; this is the file editors use to jump between source and PDF. `tejtex.synctex.read(pdf, folder)` reads it. All coordinates are points of 1/72 inch from the top-left corner of the page, the same as the text lines.
+
+| Call | Result |
+|---|---|
+| `sync.spots(file, line)` | The places where the material of a source line was set: one entry per line box, with page, baseline, the box's top and bottom, and a horizontal range |
+| `sync.boxes(file, line)` | The boxes LaTeX finished on that source line, largest first, with their exact size |
+| `sync.maths()` | Every stretch of mathematics that SyncTeX marks: page, baseline, start and end |
+| `sync.ok`, `sync.complete`, `sync.why` | Whether data was read, whether the file was complete, and what is wrong if not |
+
+What a source line means in SyncTeX, as measured on real documents:
+
+- **Running text** is tagged with the source line it was typed on. The horizontal range of a line is accurate to about one word at each end, because SyncTeX records positions between words, not the words themselves.
+- **Environments are tagged with the line where they end.** A display equation is found with the line of `\end{equation}`, each row of `align` with the line of `\end{align}`, a `tikzpicture` with its `\end` line, a float with the line of `\end{figure}` or `\end{table}`. These boxes have exact sizes.
+- **Table cells** are separate boxes on the line of their row.
+- **A footnote** has two places: its mark in the text and its text at the foot of the page.
+
+Limits:
+
+- Text that is typed in one place and typeset in another is tagged with the place where it is typeset: `\title` and `\author` (set by `\maketitle`), the body of a `\newcommand`, a caption in a list of figures.
+- Inside a TikZ picture only the picture's outer box is reliable. TikZ places its nodes with drawing commands that SyncTeX cannot see, and the engines disagree about them (XeLaTeX reports the node text at the picture's origin).
+- LuaLaTeX tags mathematics with the last line of the file, so `maths()` gives correct positions but no usable source line under LuaLaTeX.
+- An image has no record of its own; only the line box that contains it is known. Its exact frame will be read from the PDF.
+- A missing, stale (older than the PDF), damaged or cut-off file never stops a build. `read` returns what it could read (complete pages only) and says so in `why`.

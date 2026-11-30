@@ -1,0 +1,98 @@
+\documentclass[12pt,a4paper,twoside]{report}
+\usepackage[inner=3cm,outer=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\leftmark}
+\fancyhead[LO]{Field Notes on Water Quality}
+\renewcommand{\headrulewidth}{0.4pt}
+\title{Field Notes on Water Quality\\[4pt]\large A Technical Report}
+\author{F. Surveyor\\Regional Water Board}
+\date{June 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+This report summarises one season of sampling at six river stations. It
+describes the sampling protocol, the laboratory methods and the main
+findings, and it closes with recommendations for the next season.
+\end{abstract}
+\tableofcontents
+
+\chapter{Introduction}\label{ch:intro}
+The board samples the river every two weeks from April to October. The aim
+is to detect changes in nutrient load early enough to act on
+them.\footnote{The programme started in 2019 with three stations.} This
+report covers the 2025 season.
+
+\section{Scope}
+We report on nitrate, phosphate and dissolved oxygen. Metals are measured by
+a partner laboratory and are not part of this report.\footnote{See the
+partner's annual summary for those results.}
+
+\section{Structure}
+Chapter~\ref{ch:methods} describes the methods and Chapter~\ref{ch:results}
+the results. Appendix~\ref{app:stations} lists the stations.
+
+\chapter{Methods}\label{ch:methods}
+\section{Sampling}
+Each visit follows the same steps:
+\begin{enumerate}
+  \item Rinse the bottle three times with river water.
+  \item Take the sample from mid-stream, at a depth of about 30\,cm.
+  \begin{enumerate}
+    \item If the flow is too strong, sample from the bank with the pole.
+    \item Note the method on the field sheet.
+  \end{enumerate}
+  \item Store the bottle in the cool box and record the time.
+\end{enumerate}
+
+\section{Laboratory analysis}
+\subsection{Nutrients}
+Nitrate and phosphate are measured by spectrophotometry within 24 hours.
+\subsection{Dissolved oxygen}
+Oxygen is measured on site with a probe that is calibrated every morning.
+\begin{description}
+  \item[Calibration] Two-point calibration in air and in zero solution.
+  \item[Drift check] A reading in air at the end of the day.
+\end{description}
+\begin{quote}
+A reading is rejected when the drift check differs from the morning value
+by more than two percent.
+\end{quote}
+The raw files have one line per reading:
+\begin{verbatim}
+station;date;time;no3_mg_l;po4_mg_l;o2_percent
+S3;2025-06-14;09:40;2.31;0.08;94.5
+\end{verbatim}
+
+\chapter{Results}\label{ch:results}
+\section{Nutrients}
+Nitrate was highest in May at the two downstream stations and fell through
+the summer. Phosphate stayed low except after the storm of 2 August.
+\begin{itemize}
+  \item Upstream stations: no value above the guideline.
+  \item Downstream stations: four values above the guideline, all in May.
+\end{itemize}
+\section{Oxygen}
+Saturation stayed above 80 percent at all stations~\cite{board2024}, in
+line with earlier seasons~\cite{smith2021}.
+
+\appendix
+\chapter{Stations}\label{app:stations}
+\begin{tabular}{lll}
+\hline
+Code & Name & River km \\
+\hline
+S1 & Mill bridge & 4.2 \\
+S2 & Old weir & 11.8 \\
+S3 & Town quay & 19.5 \\
+\hline
+\end{tabular}
+
+\begin{thebibliography}{9}
+\bibitem{board2024} Regional Water Board. \emph{Sampling Handbook}. 2024.
+\bibitem{smith2021} J. Smith and L. Okafor. Oxygen dynamics in lowland
+rivers. \emph{Journal of Freshwater Studies}, 12(3):45--61, 2021.
+\end{thebibliography}
+\end{document}

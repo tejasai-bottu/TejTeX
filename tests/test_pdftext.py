@@ -88,6 +88,12 @@ def test_script_before_its_line(tmp_path):
     assert got[0].y == 92.0
 
 
+def test_script_goes_to_the_line_it_touches(tmp_path):
+    s = at(120, 706, "a", 10) + at(72, 700, "E = mc", 10) + at(101.5, 703.6, "2", 7) + at(120, 694, "b", 10)
+    got = lines(tmp_path, s)
+    assert [x.text for x in got] == ["a", "E = mc2", "b"]
+
+
 def test_small_line_far_away_stays(tmp_path):
     got = lines(tmp_path, at(72, 700, "big", 14) + at(72, 688, "small", 8))
     assert [x.text for x in got] == ["big", "small"]

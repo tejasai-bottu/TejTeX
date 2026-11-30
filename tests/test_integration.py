@@ -48,3 +48,24 @@ def test_relative_paths(real_pandoc, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["compile", "src/main.tex", "-o", "build/main.docx"]) == Exit.OK
     assert (tmp_path / "build" / "main.docx").exists()
+
+
+def test_abstract_with_lists_notes_and_links(real_pandoc, tmp_path):
+    src = tmp_path / "main.tex"
+    src.write_text(
+        "\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\title{T}\\maketitle\n"
+        "\\begin{abstract}\nIntro text.\\footnote{Abstract note.}\n"
+        "\\begin{description}\n\\item[Usage] First entry.\n\\item[Structure] Second entry.\n\\end{description}\n"
+        "\\begin{enumerate}\n\\item One\n\\item Two\n\\end{enumerate}\n"
+        "\\begin{itemize}\n\\item Bullet\n\\end{itemize}\n"
+        "See \\href{https://example.org}{the site}.\n\\end{abstract}\n"
+        "\\section{Body}\nText.\\footnote{Body note.}\n\\begin{enumerate}\n\\item Later\n\\end{enumerate}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert main(["compile", str(src), "-q"]) == Exit.OK
+    text = shown(src.with_suffix(".docx").read_bytes())
+    joined = "\n".join(text)
+    for part in ("Usage", "First entry.", "Second entry.", "One", "Two", "Bullet", "the site", "Abstract note.", "Body note.", "Later"):
+        assert part in joined, part
+    assert joined.index("Abstract note.") < joined.index("Body note.")
+    assert joined.index("Intro text.[1]") < joined.index("Text.[2]")

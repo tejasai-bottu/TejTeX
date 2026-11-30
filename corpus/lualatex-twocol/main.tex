@@ -1,0 +1,49 @@
+% !TEX program = lualatex
+\documentclass[10pt,twocolumn,a4paper]{article}
+\usepackage[margin=2cm,columnsep=7mm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\usepackage{booktabs}
+\title{Short Notes on Sampling Without Replacement}
+\author{I. Statistician}
+\date{}
+\begin{document}
+\maketitle
+\section{Problem}
+We draw $k$ items from a stream of unknown length $n$ so that every subset
+of size $k$ is equally likely. Reservoir sampling does this in one pass and
+$O(k)$ memory.\footnote{The classic algorithm is due to Vitter.}
+
+\section{Algorithm}
+Keep the first $k$ items. For item $i > k$, draw $j$ uniformly from
+$\{1, …, i\}$ and replace slot $j$ if $j ≤ k$. Then for every item $x$,
+\begin{equation}
+  \Pr[x \text{ in sample}] = \frac{k}{i} \prod_{t=i+1}^{n} \left(1 - \frac{1}{t}\right)
+  = \frac{k}{n}.
+\end{equation}
+The number of replacements has mean
+\[
+  \sum_{i=k+1}^{n} \frac{k}{i} ≈ k \ln\frac{n}{k}.
+\]
+
+\section{Check}
+Table~\ref{tab:check} compares the observed inclusion frequency with $k/n$
+for a simulation with one million repetitions.
+\begin{table}[ht]
+\centering
+\caption{Observed and expected inclusion frequency.}\label{tab:check}
+\begin{tabular}{rrcc}
+\toprule
+$n$ & $k$ & Observed & Expected \\
+\midrule
+100 & 10 & 0.1001 & 0.1000 \\
+1000 & 10 & 0.0100 & 0.0100 \\
+1000 & 50 & 0.0499 & 0.0500 \\
+\bottomrule
+\end{tabular}
+\end{table}
+The agreement is within the sampling error of the simulation. A weighted
+variant assigns each item a key $u^{1/w}$ with $u$ uniform and keeps the
+$k$ largest keys; it needs a heap but is still a single pass.
+\end{document}

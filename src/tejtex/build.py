@@ -5,7 +5,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-from . import layout
+from . import layout, synctex
 from .compiler import compile_file, paths
 from .errors import Exit, TejtexError
 
@@ -39,7 +39,7 @@ def rcfiles(src):
 def command(src, cfg, probe=True, force=False):
     cmd = [cfg.latexmk, "-interaction=nonstopmode", "-file-line-error"]
     if probe:
-        cmd.append(PRETEX)
+        cmd += [PRETEX, "-synctex=1"]
     if force:
         cmd.append("-g")
     e = cfg.engine or engine(src)
@@ -130,7 +130,7 @@ def latex(src, cfg, force):
 def build_pdf(src, cfg):
     probe = latex(src, cfg, False)
     pdf = find_pdf(src)
-    if pdf and probe and USED not in read_log(src, pdf):
+    if pdf and probe and (USED not in read_log(src, pdf) or synctex.find(pdf) is None):
         latex(src, cfg, True)
         pdf = find_pdf(src)
     if pdf is None:

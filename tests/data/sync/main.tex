@@ -1,0 +1,45 @@
+\documentclass[twocolumn]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,tikz}
+\begin{document}
+\section{MARKSEC Heading}
+First paragraph MARKPARA starts here and it is long enough to
+wrap over several lines in a narrow column so that we can see
+how one source line maps to pieces of two visual lines MARKEND.
+
+Inline math $a^2+b^2=c^2$ MARKINLINE.\footnote{MARKFOOT note text.}
+\begin{equation}\label{eq:one}
+E = mc^2 + \frac{a_1}{b}
+\end{equation}
+\begin{align}
+x &= y + z \\
+u &= \int_0^1 f(t)\,dt
+\end{align}
+\begin{figure}[t]
+\centering
+\includegraphics[width=3cm,height=2cm]{plot}
+\caption{MARKFIG caption}
+\end{figure}
+\begin{table}[t]
+\centering
+\begin{tabular}{lc}
+\toprule
+MARKCELLA & MARKCELLB \\
+\midrule
+MARKCELLC & 4 \\
+\bottomrule
+\end{tabular}
+\caption{MARKTAB caption}
+\end{table}
+\begin{center}
+\begin{tikzpicture}
+\draw (0,0) rectangle (2,1);
+\node at (1,0.5) {MARKTIKZ};
+\end{tikzpicture}
+\end{center}
+Last MARKLAST line.
+\newpage
+Second column MARKCOLTWO text.
+\clearpage
+Second page MARKPAGETWO text.
+\end{document}

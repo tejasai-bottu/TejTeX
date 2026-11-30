@@ -95,21 +95,31 @@ def main_size(cs):
     return Counter(round(c.fontsize, 2) for c in cs).most_common(1)[0][0]
 
 
+def apart(a, b):
+    x0 = min(c.x0 for c in a)
+    x1 = max(c.x1 for c in a)
+    return min(max(0, c.x0 - x1, x0 - c.x1) for c in b)
+
+
 def merge(rs):
-    out = []
-    for base, cs in rs:
-        size = main_size(cs)
-        if out:
-            pbase, pcs = out[-1]
-            psize = main_size(pcs)
-            if size < psize and pbase - base <= SCRIPT * psize:
-                pcs.extend(cs)
-                continue
-            if psize < size and pbase - base <= SCRIPT * size:
-                out[-1] = [base, cs + pcs]
-                continue
-        out.append([base, list(cs)])
-    return out
+    sizes = [main_size(cs) for base, cs in rs]
+    home = list(range(len(rs)))
+    for i, (base, cs) in enumerate(rs):
+        best = None
+        for j in range(max(0, i - 6), min(len(rs), i + 7)):
+            if sizes[j] > sizes[i] and abs(rs[j][0] - base) <= SCRIPT * sizes[j]:
+                key = (apart(cs, rs[j][1]), abs(rs[j][0] - base))
+                if best is None or key < best[0]:
+                    best = (key, j)
+        if best:
+            home[i] = best[1]
+    out = {}
+    for i, (base, cs) in enumerate(rs):
+        h = home[i]
+        while home[h] != h:
+            h = home[h]
+        out.setdefault(h, [rs[h][0], [], sizes[h]])[1].extend(cs)
+    return [out[k] for k in sorted(out)]
 
 
 def spans(cs):
@@ -132,12 +142,13 @@ def spans(cs):
     return out
 
 
-def line(n, region, column, base, cs, height):
+def line(n, region, column, row, height):
+    base, cs, size = row
     ss = spans(cs)
     font = Counter(name(c.fontname) for c in cs).most_common(1)[0][0]
     x0 = round(min(c.x0 for c in cs), 3)
     x1 = round(max(c.x1 for c in cs), 3)
-    return Line(n, region, column, x0, x1, round(height - base, 3), font, main_size(cs), "".join(s.text for s in ss), ss)
+    return Line(n, region, column, x0, x1, round(height - base, 3), font, size, "".join(s.text for s in ss), ss)
 
 
 def region(lay, left, height, base, cs):
@@ -171,16 +182,16 @@ def page_lines(n, height, cs, lay, columns):
                 parts[1].append([base, a])
             if b:
                 parts[2].append([base, b])
-    out = [line(n, "head", 0, b, r, height) for b, r in merge(parts["head"])]
-    wide = [line(n, "body", 0, b, r, height) for b, r in merge(parts[0])]
+    out = [line(n, "head", 0, r, height) for r in merge(parts["head"])]
+    wide = [line(n, "body", 0, r, height) for r in merge(parts[0])]
     body = [(2 * i + 1, 0, x.y, x) for i, x in enumerate(wide)]
     for col in (1, 2):
-        for b, r in merge(parts[col]):
-            x = line(n, "body", col, b, r, height)
+        for r in merge(parts[col]):
+            x = line(n, "body", col, r, height)
             body.append((2 * sum(w.y < x.y for w in wide), col, x.y, x))
     out += [x for band, col, y, x in sorted(body, key=lambda t: t[:3])]
     for r in ("foot", "margin"):
-        out += [line(n, r, 0, b, cs, height) for b, cs in merge(parts[r])]
+        out += [line(n, r, 0, x, height) for x in merge(parts[r])]
     return out
 
 

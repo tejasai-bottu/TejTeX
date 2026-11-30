@@ -18,6 +18,8 @@ What a compiled document contains:
 
 Mathematics (as TeX text) and footnotes (at the end of the document) are partly supported. [docs/limitations.md](docs/limitations.md) lists what is supported, partial and unsupported.
 
+The [benchmark corpus](corpus/README.md) is the set of papers every stage is measured on; [corpus/STATUS.md](corpus/STATUS.md) has the current numbers.
+
 How it works:
 
 - **Frontend.** It resolves included files, runs Pandoc safely and classifies every LaTeX construct.

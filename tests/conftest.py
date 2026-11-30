@@ -48,6 +48,11 @@ def skipper():
     return skip
 
 
+@pytest.fixture(scope="session")
+def skipper_session():
+    return skip
+
+
 @pytest.fixture
 def fake(tmp_path):
     if os.name == "nt":

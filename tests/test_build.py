@@ -47,6 +47,9 @@ if mode != "stale" or force:
             f.write(os.environ.get("FAKE_PROBE", ""))
 with open(os.path.join(out, stem + ".pdf"), "wb") as f:
     f.write(b"%PDF-1.5 fake")
+if "-synctex=1" in args and mode != "nosync":
+    with open(os.path.join(out, stem + ".synctex.gz"), "wb") as f:
+        f.write(b"fake")
 """
 
 AST = {
@@ -117,7 +120,7 @@ def flags(src):
 
 
 def test_default_mode_is_pdf(doc, latexmk):
-    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "-pdf", "doc.tex"]
+    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "-synctex=1", "-pdf", "doc.tex"]
 
 
 @pytest.mark.parametrize("prog,flag", [("xelatex", "-pdfxe"), ("lualatex", "-pdflua"), ("pdflatex", "-pdf"), ("XeLaTeX", "-pdfxe")])
@@ -146,7 +149,7 @@ def test_unknown_program(doc, latexmk, caplog):
 @pytest.mark.parametrize("name", ["latexmkrc", ".latexmkrc"])
 def test_project_rc_sets_mode(doc, latexmk, name):
     (doc.parent / name).write_text("$pdf_mode = 5;\n")
-    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "doc.tex"]
+    assert flags(doc) == ["latexmk", "-interaction=nonstopmode", "-file-line-error", build.PRETEX, "-synctex=1", "doc.tex"]
 
 
 def test_home_rc_sets_mode(doc, latexmk):
@@ -321,6 +324,21 @@ def test_stale_log_forces_a_probed_run(doc, latexmk, fake, monkeypatch, tmp_path
     assert "-g" not in a["args"] and "-g" in b["args"]
     assert build.PRETEX in b["args"]
     assert lay.measured
+
+
+def test_missing_synctex_forces_one_run_and_never_fails(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "nosync")
+    lay = build.build(doc, None, Config(latexmk=latexmk, pandoc=fake))[2]
+    a, b = calls(tmp_path)
+    assert "-g" not in a["args"] and "-g" in b["args"]
+    assert lay.measured
+    assert doc.with_suffix(".docx").is_file()
+
+
+def test_synctex_file_is_kept_next_to_the_pdf(doc, latexmk, fake, tmp_path):
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
+    assert len(calls(tmp_path)) == 1
+    assert doc.with_suffix(".synctex.gz").is_file()
 
 
 def test_old_kernel(doc, latexmk, fake, monkeypatch, tmp_path, caplog):
