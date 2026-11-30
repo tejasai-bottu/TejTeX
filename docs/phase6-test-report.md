@@ -64,6 +64,7 @@ Date: 30 November 2026.
 |---|---|
 | Linux (Python 3.10, TeX Live 2022, LaTeX 2021-11) | 318 passed (236 from Phases 1–5, 31 from 6.1, 51 new) |
 | Windows 11 laptop (Python 3.14, TeX Live 2026) | 315 passed, 3 skipped (symlinks; 2 console-script tests blocked by Smart App Control) |
+| GitHub Actions run 46487466983, commit `77cb630` (Ubuntu and Windows, Python 3.10 and 3.12, TinyTeX, `TEJTEX_NO_SKIP=1`; the wheel step also builds with the probe from a clean install) | 4/4 jobs green, no skips |
 
 ### Output validation
 
