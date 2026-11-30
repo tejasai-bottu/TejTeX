@@ -1,6 +1,6 @@
 # TejTeX
 
-TejTeX compiles LaTeX source into native, structurally editable Microsoft Word (DOCX) documents. It maps the semantic structure of the source (headings, paragraphs, lists, tables, figures, captions, references and styles) onto Word's own document structures and leaves layout and pagination to Word.
+TejTeX compiles LaTeX source into two outputs: the PDF your LaTeX build already produces, and a Word (DOCX) document that looks as close as possible to that PDF while keeping as much content as possible native and editable. Elements that cannot be reproduced natively are placed as high-quality images at their original positions; whole pages are never turned into images. Your LaTeX source and workflow stay unchanged. See [ADR 0004](docs/decisions/0004-fidelity-goal.md) and the [roadmap](docs/roadmap.md).
 
 **Status: Phase 5 (Advanced document semantics) is complete.** Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
 
