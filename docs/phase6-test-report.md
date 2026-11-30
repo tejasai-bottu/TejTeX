@@ -21,6 +21,7 @@ Date: 30 November 2026.
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 267 passed (236 existing + 31 new) |
 | Windows 11 laptop (Python 3.14, TeX Live 2026) | 264 passed, 3 skipped: symlinks (as before) and 2 console-script tests blocked by Smart App Control (`python -m tejtex` is used instead) |
+| GitHub Actions run 46481120283, commit `fdd31d4` (Ubuntu and Windows, Python 3.10 and 3.12, TinyTeX, `TEJTEX_NO_SKIP=1`) | 4/4 jobs green, no skips |
 
 ### Output validation
 
