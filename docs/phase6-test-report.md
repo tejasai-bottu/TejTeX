@@ -248,6 +248,7 @@ Changes made on the way, each with tests:
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 571 passed, 8 skipped (corpus papers and the IEEE author test, whose packages or classes are not installed there) |
 | Windows 11 laptop (Python 3.14, TeX Live 2026) | 578 passed, 1 skipped (symlinks), 23 min. All twelve corpus papers, all three engines and the IEEE author test run here |
+| GitHub Actions run 46680591428, commit `0e95221` (Ubuntu and Windows, Python 3.10 and 3.12, TinyTeX, `TEJTEX_NO_SKIP=1`) | 4/4 jobs green. TinyTeX has no publisher samples, so the five distribution papers and the IEEE author test are skipped there by design; the seven own papers run |
 
 **Validation on the corpus.** `scripts/corpus_check.py --write` (Windows, all twelve papers) and `scripts/map_check.py --overlay` (every element drawn on the rendered pages, checked by eye for the marker document, `math-article`, `twocol-tables`, `tikz-figures`, pages 1 and 4 of the REVTeX sample, and after the last changes the IEEE conference page, page 3 of the ACM sample and the balanced last page of the REVTeX sample; the reports and overlays of all twelve papers are in `review/6.3.3/` next to the repository, not committed). Figures from [corpus/STATUS.md](../corpus/STATUS.md):
 
