@@ -21,6 +21,7 @@ NEAR = 4.0
 TEXT = {"title", "author", "heading", "paragraph", "list-item", "theorem", "caption", "cell", "footnote", "code", "bib-entry", "equation"}
 LOST = {"placeholder", "tikz"}
 MATH = {"math", "equation"}
+BLOCKS = {"paragraph", "heading", "caption", "bib-entry", "code"}
 
 
 def source(p):
@@ -114,6 +115,27 @@ def places(a, b):
     return {"elements": seen, "left aligned": 100 * left / n, "same page": 100 * same / n, "in place": 100 * near / n, "median dy": median(dy) if dy else None}
 
 
+def looks(a, b):
+    r = a.lay.leading / a.lay.size if a.lay.size else 1.2
+    sized = same = counted = alike = 0
+    for e in a.els:
+        if e.kind not in TEXT or e.kind in MATH or e.status != "mapped" or not e.boxes or e.size <= 0:
+            continue
+        f = b.els[e.id]
+        if f.status != "mapped" or not f.boxes or f.size <= 0:
+            continue
+        sized += 1
+        same += abs(e.size - f.size) <= 0.6
+        if e.kind in BLOCKS:
+            counted += 1
+            alike += rows(e, r) == rows(f, r)
+    return {"same size": 100 * same / max(sized, 1), "same lines": 100 * alike / max(counted, 1)}
+
+
+def rows(e, r):
+    return sum(max(round((x.y1 - x.y0 - e.size) / (r * e.size)) + 1, 1) for x in e.boxes)
+
+
 def check(p, how, out, work):
     src = source(p)
     d = Path(work) / p["name"]
@@ -146,15 +168,15 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **editable(a, docx),
+        **places(a, b), **looks(a, b), **editable(a, docx),
     }
 
 
 def table(rows):
-    head = ["paper", "class", "pages PDF/DOCX", "page size", "visual difference", "left aligned", "same page", "in place", "native", "TeX source", "not converted", "missing"]
+    head = ["paper", "class", "pages PDF/DOCX", "page size", "visual difference", "left aligned", "same page", "in place", "same size", "same lines", "native", "TeX source", "not converted", "missing"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
-        out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {'same' if r['page size'] else 'differs'} | {r['visual difference']:.1f}% | {r['left aligned']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
+        out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {'same' if r['page size'] else 'differs'} | {r['visual difference']:.1f}% | {r['left aligned']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['same size']:.1f}% | {r['same lines']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
     return "\n".join(out)
 
 
@@ -164,10 +186,19 @@ def main():
     ap.add_argument("--renderer", choices=["word", "libreoffice"], default="word" if sys.platform == "win32" else "libreoffice")
     ap.add_argument("--out")
     ap.add_argument("--json")
-    ap.add_argument("--template", action="store_true", help="write the DOCX on the template page, as before Phase 7.2")
+    ap.add_argument("--template", action="store_true", help="write the DOCX on the template page and in the template's styles, as before Phase 7.2")
+    ap.add_argument("--plain", action="store_true", help="keep the template's styles, as before Phase 7.3")
+    ap.add_argument("--cm", help="Word font for Computer Modern and Latin Modern")
+    ap.add_argument("--libertine", help="Word font for Linux Libertine")
     args = ap.parse_args()
     if args.template:
         build.geometry.make = lambda *a: None
+    if args.template or args.plain:
+        build.typeset.make = lambda *a: None
+    if args.cm:
+        build.typeset.CM = args.cm
+    if args.libertine:
+        build.typeset.LIBERTINE = args.libertine
     out = Path(args.out) if args.out else None
     if out:
         out.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,189 @@
+import io
+import zipfile
+from types import SimpleNamespace
+
+from lxml import etree
+
+from helpers import make as doc
+from tejtex import backend, typeset
+from tejtex.backend.check import check
+from tejtex.ir.nodes import Heading, Meta, Paragraph, TextRun
+from tejtex.layout import Layout
+from tejtex.typeset import Look, Typeset, family, make
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def lay(**kw):
+    x = Layout(measured=True, width=612, height=792, left=100, right=100, top=72, text_width=412, text_height=600,
+               font="cmr10", family="cmr", size=10.95, leading=13.6, par_indent=17, par_skip=0)
+    for k, v in kw.items():
+        setattr(x, k, v)
+    return x
+
+
+def box(page, x0, y0, x1, y1):
+    return SimpleNamespace(page=page, x0=x0, y0=y0, x1=x1, y1=y1)
+
+
+def el(i, style, font, size, b, kind="paragraph", parent=-1, text="some words here"):
+    return SimpleNamespace(id=i, kind=kind, style=style, font=font, size=size, status="mapped", boxes=[b], found=text, parent=parent)
+
+
+def test_fonts_map_to_installed_word_fonts():
+    assert family("CMR10") == typeset.CM and family("LMRoman10-Regular") == typeset.CM and family("SFRM1200") == typeset.CM
+    assert family("NimbusRomNo9L-Regu") == family("TeXGyreTermes-Regular") == "Times New Roman"
+    assert family("LinLibertineT") == typeset.LIBERTINE
+    assert family("CMTT10") == family("Inconsolatazi4-Regular") == "Consolas"
+    assert family("TeXGyrePagella-Regular") == "Palatino Linotype"
+    assert family("Unknown-Font") is None
+    assert typeset.BOLD.search("CMBX12") and typeset.BOLD.search("NimbusRomNo9L-Medi") and not typeset.BOLD.search("CMR10")
+    assert typeset.ITALIC.search("CMTI10") and typeset.ITALIC.search("LinLibertineTI") and not typeset.ITALIC.search("LMRoman10-Regular")
+
+
+def test_without_a_measured_layout_nothing_changes():
+    assert make(Layout()) is None
+
+
+def test_body_from_the_layout_without_a_map():
+    t = make(lay())
+    n, b = t.looks["Normal"], t.looks["BodyText"]
+    assert (n.font, n.size, n.leading, n.before, n.after) == (typeset.CM, 11.0, 13.6, 0, 0)
+    assert (b.align, b.indent, b.after) == ("both", 17, 0)
+    assert make(lay(font="ptmr7t", family="ptm", size=9.963)).looks["Normal"].font == "Times New Roman"
+
+
+def test_styles_measured_from_the_element_map():
+    m = SimpleNamespace(elements=[
+        el(0, "Title", "CMR17", 17.2, box(1, 200, 100, 412, 117), "title"),
+        el(1, "Heading1", "CMBX12", 14.3, box(1, 100, 200, 180, 214), "heading"),
+        el(2, "BodyText", "CMR10", 10.9, box(1, 100, 230, 512, 300)),
+        el(3, "Heading1", "CMBX12", 14.3, box(1, 100, 330, 200, 344), "heading"),
+        el(4, "BodyText", "CMR10", 10.9, box(1, 100, 360, 512, 400)),
+        el(5, "Caption", "CMR10", 10.0, box(1, 150, 420, 462, 430), "caption"),
+    ])
+    t = make(lay(), m)
+    h = t.looks["Heading1"]
+    assert (h.font, h.size, h.bold, h.italic, h.align) == (typeset.CM, 14.5, True, False, "left")
+    assert h.before == round(30 - (13.6 - 10.95), 1) and h.after == round(16 - (13.6 - 10.95), 1)
+    assert t.looks["Title"].align == "center" and t.looks["Title"].size == 17.0
+    assert t.looks["Caption"].align == "center" and t.looks["Caption"].size == 10.0
+
+
+def test_numbered_headings_justified_abstract_and_title_block():
+    m = SimpleNamespace(elements=[
+        el(0, "Author", "CMR12", 12.0, box(1, 250, 100, 362, 112), "author"),
+        el(1, "Author", "CMR12", 12.0, box(1, 380, 100, 480, 112), "author"),
+        el(2, "", "CMBX12", 12.0, box(1, 100, 200, 512, 260), "abstract"),
+        el(3, "Abstract", "CMR9", 9.0, box(1, 100, 220, 512, 260), parent=2),
+        el(4, "Heading1", "CMBX12", 14.3, box(1, 118, 300, 200, 314), "heading"),
+        el(5, "BodyText", "CMR10", 10.9, box(1, 100, 330, 512, 400)),
+        el(6, "Heading1", "CMBX12", 14.3, box(1, 118, 430, 230, 444), "heading"),
+        el(7, "BodyText", "CMR10", 10.9, box(1, 100, 460, 512, 500)),
+    ])
+    t = make(lay(), m)
+    assert t.looks["Heading1"].align == "left"
+    a = t.looks["Abstract"]
+    assert (a.align, a.left, a.right, a.size, a.leading) == ("both", 0, 0, 9.0, round(13.6 * 9 / 10.95, 2))
+    au = t.looks["Author"]
+    assert (au.align, au.before, au.after) == ("center", None, None)
+    assert t.looks["Heading1"].before == round(30 - (13.6 - 10.95), 1)
+    assert t.looks["Heading1"].leading == round(13.6 * 14.3 / 10.95, 2)
+    m.elements[3].boxes = [box(1, 130, 220, 482, 260)]
+    a = make(lay(), m).looks["Abstract"]
+    assert (a.left, a.right) == (30, 30)
+
+
+def test_columns_frame_the_measures():
+    geo = SimpleNamespace(columns=2, column=200, gap=12)
+    m = SimpleNamespace(elements=[
+        el(0, "Abstract", "LinLibertineT", 9.0, box(1, 100, 300, 301, 340)),
+        el(1, "Heading1", "LinLibertineTB", 10.9, box(1, 312, 400, 380, 411), "heading"),
+        el(2, "Caption", "LinLibertineT", 9.0, box(1, 160, 500, 452, 510), "caption"),
+    ])
+    t = make(lay(), m, geo)
+    a = t.looks["Abstract"]
+    assert (a.left, a.right, a.align) == (0, 0, "both")
+    assert t.looks["Heading1"].align == "left" and t.looks["Caption"].align == "center"
+
+
+def test_caption_spacing_only_inside_its_float():
+    m = SimpleNamespace(elements=[
+        el(0, "BodyText", "CMR10", 10.9, box(1, 100, 100, 512, 150)),
+        el(1, "", "", 0, box(1, 150, 180, 462, 330), "figure"),
+        el(2, "", "", 0, box(1, 150, 180, 462, 300), "image", parent=1),
+        el(3, "Caption", "CMR10", 10.0, box(1, 150, 312, 462, 322), "caption", parent=1),
+        el(4, "", "", 0, box(1, 150, 420, 462, 520), "table"),
+        el(5, "Caption", "CMR10", 10.0, box(1, 150, 420, 462, 430), "caption", parent=4),
+        el(6, "", "CMR10", 10.0, box(1, 160, 436, 200, 446), "cell", parent=4),
+    ])
+    c = make(lay(), m).looks["Caption"]
+    assert c.before == round(12 - (13.6 - 10.95), 1) and c.after == round(6 - (13.6 - 10.95), 1)
+
+
+def part(data, name):
+    return etree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read(name))
+
+
+def style(root, sid):
+    (s,) = [x for x in root.findall(W + "style") if x.get(W + "styleId") == sid]
+    return s
+
+
+def test_docx_styles_follow_the_typeset():
+    t = Typeset({
+        "Normal": Look(font="Cambria", size=11.0, before=0, after=0, leading=13.6),
+        "BodyText": Look(align="both", indent=17, before=0, after=0),
+        "Heading1": Look(font="Cambria", size=14.5, bold=True, italic=False, align="left", before=20, after=8),
+        "Title": Look(font="Cambria", size=17, align="center"),
+    })
+    blocks = [Heading(1, [TextRun("Intro")], "Heading1", "1"), Paragraph("BodyText", [TextRun("first")]),
+              Paragraph("BodyText", [TextRun("second")])]
+    data = backend.render(doc(blocks, meta=Meta(title=[TextRun("T")])), None, t)
+    assert check(data) == []
+    st = part(data, "word/styles.xml")
+    n = style(st, "Normal")
+    f = n.find(f"{W}rPr/{W}rFonts")
+    assert f.get(W + "ascii") == "Cambria" and f.get(W + "asciiTheme") is None
+    assert n.find(f"{W}rPr/{W}sz").get(W + "val") == "22"
+    sp = n.find(f"{W}pPr/{W}spacing")
+    assert sp.get(W + "line") == "272" and sp.get(W + "lineRule") == "atLeast"
+    h = style(st, "Heading1")
+    assert h.find(f"{W}rPr/{W}color") is None and h.find(f"{W}rPr/{W}sz").get(W + "val") == "29"
+    assert h.find(f"{W}pPr/{W}spacing").get(W + "before") == "400"
+    assert style(st, "Title").find(f"{W}pPr/{W}pBdr") is None
+    assert style(st, "BodyText").find(f"{W}pPr/{W}jc").get(W + "val") == "both"
+    ps = part(data, "word/document.xml").findall(f".//{W}p")
+    first, second = [p for p in ps if "".join(p.itertext()) in ("first", "second")]
+    assert first.find(f"{W}pPr/{W}ind").get(W + "firstLine") == "0"
+    assert second.find(f"{W}pPr/{W}ind") is None
+
+
+def test_without_typeset_the_template_styles_stay():
+    data = backend.render(doc([Heading(1, [TextRun("Intro")], "Heading1", "1"), Paragraph("BodyText", [TextRun("first")])]))
+    st = part(data, "word/styles.xml")
+    assert style(st, "Heading1").find(f"{W}rPr/{W}color") is not None
+    assert part(data, "word/document.xml").find(f".//{W}ind") is None
+
+
+def test_build_sets_body_font_size_and_leading(tmp_path, real_latexmk, real_pandoc):
+    from tejtex.cli import main
+    from tejtex.errors import Exit
+
+    src = tmp_path / "main.tex"
+    src.write_text(
+        "\\documentclass{article}\n\\usepackage{mathptmx}\n\\begin{document}\n\\section{Intro}\n"
+        + "Body text in Times at ten points. " * 30 + "\n\nA second paragraph that is indented.\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert main(["build", str(src), "-q"]) == Exit.OK
+    data = src.with_suffix(".docx").read_bytes()
+    st = part(data, "word/styles.xml")
+    n = style(st, "Normal")
+    assert n.find(f"{W}rPr/{W}rFonts").get(W + "ascii") == "Times New Roman"
+    assert n.find(f"{W}rPr/{W}sz").get(W + "val") == "20"
+    assert abs(int(n.find(f"{W}pPr/{W}spacing").get(W + "line")) - 239) <= 1
+    h = style(st, "Heading1")
+    assert h.find(f"{W}rPr/{W}b") is not None and h.find(f"{W}rPr/{W}rFonts").get(W + "ascii") == "Times New Roman"
+    b = style(st, "BodyText")
+    assert abs(int(b.find(f"{W}pPr/{W}ind").get(W + "firstLine")) - 299) <= 1

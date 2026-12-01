@@ -5,7 +5,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-from . import geometry, layout, pdfmap, synctex
+from . import geometry, layout, pdfmap, synctex, typeset
 from .compiler import paths, read_doc, write_doc
 from .errors import Exit, TejtexError
 
@@ -156,9 +156,10 @@ def build(src, out, cfg, map_out=None):
         log.warning("the layout could not be measured (it needs LaTeX 2020-10 or newer and latexmk's standard commands)")
     doc = read_doc(src, cfg)
     m = None
-    if map_out or (lay.measured and any(p.columns == 2 for p in lay.pages)):
+    if map_out or lay.measured:
         m = make_map(doc, pdf, lay, src, cfg, bool(map_out))
-    write_doc(doc, out, geometry.make(lay, m))
+    geo = geometry.make(lay, m)
+    write_doc(doc, out, geo, typeset.make(lay, m, geo))
     if map_out and m is not None:
         write_map(m, src, Path(map_out))
     return pdf, out, lay

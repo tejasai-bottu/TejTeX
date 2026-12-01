@@ -46,6 +46,9 @@ class Element:
     confidence: str = "none"
     same: str = ""
     note: str = ""
+    style: str = ""
+    font: str = ""
+    size: float = 0.0
 
 
 @dataclass
@@ -151,8 +154,8 @@ class Mapper:
             out.append(cur)
         return out
 
-    def new(self, kind, name, parent, src="", expected=""):
-        e = Element(len(self.els), kind, short(name), parent, src or "", short(expected or "", 80))
+    def new(self, kind, name, parent, src="", expected="", style=""):
+        e = Element(len(self.els), kind, short(name), parent, src or "", short(expected or "", 80), style=style or "")
         self.els.append(e)
         return e.id
 
@@ -168,12 +171,12 @@ class Mapper:
 
     def meta(self, m):
         if n.text(m.title).strip():
-            self.inlines(m.title, self.flow, self.new("title", "Title " + n.text(m.title), -1, "", n.text(m.title)))
+            self.inlines(m.title, self.flow, self.new("title", "Title " + n.text(m.title), -1, "", n.text(m.title), "Title"))
         for a in m.authors:
             if n.text(a).strip():
-                self.inlines(a, self.flow, self.new("author", "Author " + n.text(a), -1, "", n.text(a)))
+                self.inlines(a, self.flow, self.new("author", "Author " + n.text(a), -1, "", n.text(a), "Author"))
         if n.text(m.date).strip():
-            self.inlines(m.date, self.flow, self.new("date", "Date " + n.text(m.date), -1, "", n.text(m.date)))
+            self.inlines(m.date, self.flow, self.new("date", "Date " + n.text(m.date), -1, "", n.text(m.date), "Date"))
         if m.abstract:
             e = self.new("abstract", "Abstract", -1)
             self.put(self.flow, e, "Abstract", True)
@@ -202,7 +205,7 @@ class Mapper:
                 num = x.number or ""
                 e = self.new("footnote-mark", f"Footnote mark {num}", own, "", num)
                 self.put(stream, e, num, True)
-                f = self.new("footnote", f"Footnote {num}", own)
+                f = self.new("footnote", f"Footnote {num}", own, style="FootnoteText")
                 s = []
                 self.put(s, f, num, True)
                 self.blocks(x.blocks, s, f)
@@ -230,14 +233,14 @@ class Mapper:
         for b in items:
             if isinstance(b, n.Heading):
                 t = n.text(b.inlines)
-                e = self.new("heading", f"Heading {b.number or ''} {t}", parent, b.src, t)
+                e = self.new("heading", f"Heading {b.number or ''} {t}", parent, b.src, t, b.style)
                 self.heads[e] = b.number or ""
                 self.put(stream, e, b.number or "", True)
                 self.inlines(b.inlines, stream, e)
             elif isinstance(b, n.Paragraph):
                 if self.has_words(b.inlines):
                     t = n.text(b.inlines)
-                    self.inlines(b.inlines, stream, self.new("paragraph", "Paragraph " + t, parent, "", t))
+                    self.inlines(b.inlines, stream, self.new("paragraph", "Paragraph " + t, parent, "", t, b.style))
                 else:
                     self.inlines(b.inlines, stream, parent)
             elif isinstance(b, n.List):
@@ -262,13 +265,13 @@ class Mapper:
             elif isinstance(b, (n.Container, n.Quote)):
                 self.blocks(b.blocks, stream, parent)
             elif isinstance(b, n.CodeBlock):
-                self.put(stream, self.new("code", "Code " + b.text, parent, "", b.text), b.text)
+                self.put(stream, self.new("code", "Code " + b.text, parent, "", b.text, "SourceCode"), b.text)
             elif isinstance(b, n.Placeholder):
                 self.gap(stream, self.hole(b, parent))
             elif isinstance(b, n.Bibliography):
                 e = self.new("bibliography", "Bibliography", parent)
                 for en in b.entries:
-                    x = self.new("bib-entry", f"[{en.number}] " + n.text(en.inlines), e, "", n.text(en.inlines))
+                    x = self.new("bib-entry", f"[{en.number}] " + n.text(en.inlines), e, "", n.text(en.inlines), "Bibliography")
                     self.put(stream, x, en.number, True)
                     self.inlines(en.inlines, stream, x)
 
@@ -276,7 +279,7 @@ class Mapper:
         if not b.caption:
             return
         t = " ".join(n.text(p.inlines) for p in b.caption if isinstance(p, n.Paragraph))
-        c = self.new("caption", f"{b.name} {b.number or ''} caption", e, "", t)
+        c = self.new("caption", f"{b.name} {b.number or ''} caption", e, "", t, next((p.style for p in b.caption if isinstance(p, n.Paragraph)), "Caption"))
         s = []
         self.put(s, c, f"{b.name} {b.number or ''}", True)
         for p in b.caption:
@@ -1146,6 +1149,9 @@ class Mapper:
                 e.order = self.first_after(ex[0])
             mine = sorted(own.get(e.id, []))
             e.found = short(self.text_of(mine), 80)
+            ws = [g for g in mine if word(self.gl[g].text)] or mine
+            if ws:
+                e.font, e.size = Counter((self.gl[g].font, round(self.gl[g].size, 1)) for g in ws).most_common(1)[0][0]
         for e in sorted(self.els, key=lambda e: -self.depth(e)):
             self.judge(e, own, kids, atoms)
 

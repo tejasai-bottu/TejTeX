@@ -73,3 +73,23 @@ The element map built on the text lines, the vector graphics of the PDF and Sync
 ## The page of the DOCX
 
 `tejtex build` gives the DOCX the page of the PDF (`tejtex.geometry`, Phase 7.2): the paper size, the margins (`top`, `bottom`, `left`, `right` of the layout), the header distance (`head_top`) and the footer distance (from `foot_skip`), mirrored margins when the odd and even pages differ, and two columns with the measured `\columnwidth` and `\columnsep` when most pages have two. In a two-column document the title block goes into a one-column section of its own, as far as the element map finds title, authors, date or abstract crossing the gutter on the first page (IEEE and article put the abstract in the first column, REVTeX and acmart across the page); the rest follows in a continuous two-column section. Tables and images in the columns are sized to the column. Without a measured layout (or with `tejtex compile`) the template's page is kept.
+
+## The fonts and styles of the DOCX
+
+`tejtex build` also sets the Word styles from the PDF (`tejtex.typeset`, Phase 7.3). Only the styles change, apart from the first paragraph after a heading, which gets no first-line indent of its own; a user who changes a style in Word changes every paragraph that uses it.
+
+- **Body (`Normal`, `Body Text`).** The font of most of the body text (counted in glyphs), its size rounded to half a point, line spacing "at least" `\baselineskip`, first-line indent `\parindent`, space between paragraphs `\parskip`, justified. The first paragraph after a heading has no indent, as in the standard LaTeX classes.
+- **Other styles.** For every style the element map finds (title, author, date, abstract, headings, caption, footnote text, code, bibliography): font, size, bold and italic from the PDF font most of its elements use; alignment (centred when both sides are free and equally wide, or for title, authors and date when both sides are free, since authors set side by side are centred in their own boxes; justified for text of several lines that reaches the right edge, otherwise left); line spacing scaled with the size. Headings and captions also get the space above and below them, the median distance to the nearest element above and below (for captions only elements of the same float). The abstract gets its left and right indents. The title block's spacing is left to Phase 7.4.
+- The template's theme fonts, colours and borders of the title and heading styles are removed.
+- **Fonts.** The PDF's fonts are replaced by fonts that Word has on Windows:
+
+| PDF font | Word font |
+|---|---|
+| Computer Modern, Latin Modern, CM-Super (EC) | Cambria |
+| Times (Nimbus Roman, TeX Gyre Termes, newtx, STIX) | Times New Roman |
+| Linux Libertine | Times New Roman |
+| Palatino (TeX Gyre Pagella) | Palatino Linotype |
+| Helvetica (Nimbus Sans, TeX Gyre Heros) | Arial |
+| typewriter fonts (CM Typewriter, Inconsolata, Courier) | Consolas |
+
+Cambria and Times New Roman are about 5% narrower than Computer Modern and 1% narrower than Libertine. That is on purpose: Word justifies a line only by widening its spaces, while TeX also narrows them, so a slightly narrower font breaks the lines where LaTeX does most often (measured in [the Phase 7 report](phase7-test-report.md)).

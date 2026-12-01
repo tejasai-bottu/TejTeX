@@ -10,7 +10,7 @@ Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Rules for th
 | 7.2 | Page geometry from the layout model: paper size, margins, columns and column gap per section; full-width title area over two columns | pages, visual difference, elements on the same page |
 | 7.3 | Fonts and sizes: the PDF's fonts (or metric-compatible ones) in the DOCX, body and heading sizes, line spacing from `\baselineskip`, indents, justification | visual difference, elements in place |
 | 7.4 | Class styles: title block, abstract, headings, captions and theorem styles for article, report, IEEEtran, acmart, elsarticle, REVTeX; the title-block gaps of [GAPS.md](../corpus/GAPS.md) (A01–A05, A14, A15, B01, B02) | the same, plus missing content |
-| 7.5 | Running heads, footers and page numbers from the PDF's page furniture | the same |
+| 7.5 | Running heads, footers and page numbers from the PDF's page furniture; footnotes as native Word footnotes at the foot of the page ([GAPS.md](../corpus/GAPS.md) F02) | the same |
 | 7.6 | Line and page locking: line breaks and page breaks where the PDF has them, hyphenation as in the PDF; `--reflow` turns it off | elements in place |
 
 ## 7.1 Fidelity harness and baseline
@@ -130,3 +130,82 @@ Reading the results:
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 589 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 594 passed, 3 skipped (symlinks; two console-script tests because Smart App Control blocks the freshly installed `tejtex.exe`, as in 6.1), 28 min |
+| GitHub Actions run 46731243881, commit `5b7dd7b` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## 7.3 Fonts, sizes and spacing
+
+Date: 1 December 2026.
+
+### What was built
+
+- `tejtex.typeset.make(layout, map, geometry)` measures the Word styles from the PDF; `backend/styles.py` writes them into the DOCX's styles, so the document stays editable through its styles ([layout.md](layout.md#the-fonts-and-styles-of-the-docx)).
+  - **Body** (`Normal`, `Body Text`): the font most body glyphs use, its size to half a point, line spacing "at least" `\baselineskip`, first-line indent `\parindent`, paragraph space `\parskip`, justified. The first paragraph after a heading has no indent.
+  - **Every other style the map finds** (title, author, date, abstract, headings, caption, footnote text, code, bibliography, compact list paragraphs): font, size, bold and italic from the PDF font most of its elements use; alignment; line spacing scaled with the size; for headings and captions the space above and below (median distance to the nearest element; for a caption only inside its own float); for the abstract its indents. The template's theme fonts, colours and borders are removed from these styles.
+  - The title block's spacing is not set: it depends on how the title block is built, which is 7.4.
+- The element map records each element's Word style and the PDF font and size of its own text; `tejtex build` makes the map whenever the layout is measured (a map that fails costs only the measured styles and the title section).
+- `scripts/fidelity_check.py`: new columns **same size** (text elements whose font size in the Word PDF is within 0.6 pt of the LaTeX PDF's) and **same lines** (paragraphs, headings, captions, bibliography entries and code blocks that have as many lines in Word as in LaTeX); `--plain` measures with the 7.2 styles; `--cm` and `--libertine` try other Word fonts.
+
+### Choosing the Word fonts
+
+The PDFs use Computer Modern (or Latin Modern, CM-Super), Times clones, Libertine and Inconsolata; Word has none of them, and the DOCX must look right on a machine with only Word's fonts. Candidates were compared by advance width on the corpus text (relative to Latin Modern, which has Computer Modern's widths) and then in Word on the six Computer Modern papers (math-article, twocol-tables, tikz-figures, report-structure, custom-packages, lualatex-twocol):
+
+| Word font for Computer Modern | Width vs CM | Same lines (mean) | Visual difference (mean) |
+|---|---|---|---|
+| **Cambria** | 0.951 | **76.9%** | 82.7% |
+| Cambria scaled to 97% | 0.922 | 74.6% | 82.6% |
+| Cambria scaled to 105% | 0.999 | 70.9% | 82.3% |
+| Times New Roman | 0.902 | 73.3% | 83.1% |
+| Georgia scaled to 101% | 0.996 | 71.8% | 82.5% |
+| Palatino Linotype scaled to 102% | 1.002 | 71.8% | 84.5% |
+
+A font of exactly Computer Modern's width breaks fewer lines where LaTeX does than Cambria, which is 5% narrower: Word justifies a line only by widening its spaces, TeX also narrows them, so Word needs slightly narrower text to fit the same words on a line. Character scaling was tried through a temporary option and dropped. For Libertine (acmart) Times New Roman (width 0.988) gives 81.9% same lines, Book Antiqua (1.078) 65.4%. The visual difference hardly depends on the font: it is decided by where the lines are, not by the shapes of the letters.
+
+### Validation (Word 16.0, all twelve papers, before → after)
+
+"Before" is the 7.2 state (`--plain`; it reproduces the 7.2 numbers exactly).
+
+| Paper | Pages PDF/DOCX | Visual difference | Same size | Same lines | Left aligned | Same page | In place |
+|---|---|---|---|---|---|---|---|
+| math-article | 2/2 → 2/2 | 78.2 → 81.7% | 81.2 → 100.0% | 30.0 → 30.0% | 39.1 → 39.1% | 78.3 → 78.3% | 4.3 → 0.0% |
+| twocol-tables | 2/2 → 2/2 | 66.8 → 83.6% | 6.9 → 94.4% | 61.1 → 100.0% | 39.0 → 18.3% | 69.5 → 72.0% | 1.2 → 0.0% |
+| tikz-figures | 2/1 → 2/1 | 93.3 → 90.1% | 53.8 → 84.6% | 72.7 → 72.7% | 61.5 → 53.8% | 92.3 → 92.3% | 0.0 → 0.0% |
+| report-structure | 8/2 → 8/3 | 98.2 → 98.3% | 3.2 → 96.8% | 86.8 → 92.1% | 23.8 → 36.5% | 3.2 → 3.2% | 0.0 → 0.0% |
+| custom-packages | 2/1 → 2/1 | 85.0 → 88.4% | 91.3 → 100.0% | 83.3 → 77.8% | 56.5 → 56.5% | 60.9 → 60.9% | 4.3 → 0.0% |
+| xelatex-unicode | 1/1 → 1/1 | 86.0 → 89.0% | 75.0 → 100.0% | 100.0 → 100.0% | 77.8 → 77.8% | 100.0 → 100.0% | 0.0 → 0.0% |
+| lualatex-twocol | 1/1 → 1/1 | 75.8 → 54.1% | 11.5 → 96.2% | 66.7 → 88.9% | 33.3 → 33.3% | 100.0 → 100.0% | 0.0 → 6.7% |
+| ieee-conference | 1/1 → 1/1 | 79.2 → 54.6% | 0.0 → 100.0% | 86.7 → 100.0% | 10.5 → 31.6% | 100.0 → 100.0% | 0.0 → 5.3% |
+| ieee-journal | 1/1 → 1/1 | 85.1 → 58.8% | 3.8 → 84.6% | 79.2 → 91.7% | 10.3 → 27.6% | 100.0 → 100.0% | 0.0 → 10.3% |
+| elsevier-article | 4/2 → 4/2 | 97.2 → 98.1% | 0.0 → 100.0% | 100.0 → 100.0% | 32.0 → 52.0% | 0.0 → 0.0% | 0.0 → 0.0% |
+| aps-revtex | 7/10 → 7/7 | 66.6 → 48.9% | 3.5 → 93.8% | 46.2 → 72.3% | 16.7 → 18.6% | 14.3 → 48.1% | 0.0 → 0.4% |
+| acm-sigconf | 6/11 → 6/6 | 72.4 → 39.6% | 1.0 → 100.0% | 41.6 → 84.0% | 34.8 → 56.0% | 16.4 → 83.1% | 0.0 → 0.0% |
+
+Means: visual difference 82.0 → 73.8%, same size 27.6 → 95.9%, same lines 71.2 → 84.1%, left aligned 36.3 → 41.8%, same page 61.2 → 69.8%, in place 0.8 → 1.9%. Native editability is unchanged, as it should be for a formatting step: native text 58.7–100% per paper, exactly as in 7.2.
+
+### Visual comparison
+
+The overlays (`review/7.3/before`, `review/7.3/after`; red LaTeX, blue Word) were viewed for twocol-tables, math-article, xelatex-unicode, the IEEE conference paper, the REVTeX sample (page 2) and the ACM sample (pages 1 and 4), and page 1 of twocol-tables side by side and at 200 dpi:
+
+- The Word text is now set in a serif of the PDF's size, with the PDF's line pitch, indents and justification; paragraphs have the same lines as in LaTeX in 84% of the cases (all of them in twocol-tables, xelatex-unicode, the IEEE conference paper and elsevier-article). Where a paragraph and its LaTeX original start at the same height they now cover each other line for line (REVTeX page 2, IEEE).
+- REVTeX and ACM now have as many pages as the PDF (10 → 7 and 11 → 6).
+- The first full run showed one error, which the numbers alone had not made obvious: in acmart the abstract's last line reaches 1 pt into the gutter (microtype protrusion), so its indents were measured against the whole page and Word set it one letter per line. Columns now count as crossed only beyond a quarter of the gutter, as in 7.2's title-area test; a test covers it, and the run above is the one after the fix.
+
+Reading the results:
+
+- **What 7.3 controls is right now:** font sizes match for 96% of the text elements (28% before) and line counts for 84% of the paragraphs (71%). Bold and italic of headings, captions and title follow the PDF.
+- **Visual difference fell for six papers** (ACM 72.4 → 39.6%, REVTeX 66.6 → 48.9%, IEEE conference 79.2 → 54.6%, IEEE journal 85.1 → 58.8%, lualatex-twocol 75.8 → 54.1%, tikz-figures 93.3 → 90.1%) **and rose for six** (twocol-tables 66.8 → 83.6%, custom-packages, math-article, xelatex-unicode by 3–4 points, report-structure and elsevier-article by under one). The rises have causes that the overlays show and that belong to later steps; they are not wrong sizes or spacing:
+  - **The title block is shorter than LaTeX's.** In xelatex-unicode every Word line is in its LaTeX shape but 40 pt higher, because LaTeX's `\maketitle` space above and between title, authors and date is not there yet; the same shift is the main part of math-article, custom-packages and twocol-tables. In twocol-tables the authors, which LaTeX sets side by side, are stacked, and the second one falls into the first column. Before 7.3 the template's large Calibri title happened to take up about the same height. Title-block spacing and side-by-side authors are 7.4 (A02, A05 and the "Abstract" label now added to A05).
+  - **Floats stay where they are in the source.** LaTeX puts the tables of twocol-tables at the top of the columns and the wide table at the top of page 2; in Word they follow the paragraph they are written after, so with text of the right size everything fits on page 1 and page 2 is left with the footnotes (Phase 9).
+  - **Footnotes** are written at the end of the document, not at the foot of the page (new gap F02, planned for 7.5).
+  - **Inline mathematics** in Word is wider than LaTeX's, so math-article keeps only 30% same lines (Phase 8).
+- **In place** stays low (1.9%) for the same reasons: an element is in place only when everything above it on the page is.
+
+### Tests
+
+- `tests/test_typeset.py` (10): font table; no styles without a measured layout; body from the layout alone; styles measured from the map (sizes, bold, centred title and caption, heading spacing); numbered headings are left-aligned, the abstract justified with measured indents, the title block centred without spacing, line spacing scaled; columns frame the measures (a box reaching 1 pt into the gutter belongs to its column); caption spacing only inside its float; the DOCX styles (fonts without theme fonts, size, "at least" spacing, no colour or border, justification, no indent for the first paragraph after a heading; package check passes); the template without typeset; a real `tejtex build` in Times.
+- `tests/test_fidelity.py`: same size and same lines.
+- `tests/test_pdfmap.py`: the elements' style, font and size.
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 603 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 610 passed, 1 skipped (symlinks), 25 min (607 + 1 in the full run, and the three new element-map tests, added during it, run afterwards: 3 passed) |

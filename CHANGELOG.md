@@ -17,6 +17,13 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `tejtex compile` and builds without a measured layout keep the template's page.
 - `scripts/fidelity_check.py --template` measures the DOCX on the template page, for before/after comparisons; a paper that fails to render no longer stops the run.
 
+### 7.3 Fonts, sizes and spacing
+- `tejtex build` sets the Word styles from the PDF (`tejtex.typeset`): the body font, size, line spacing (`\baselineskip`, "at least"), first-line indent, paragraph space and justification; for title, authors, date, abstract, headings, captions, footnotes, code and bibliography the font, size, bold, italic and alignment the element map measures; the space above and below headings and captions; the abstract's indents. The first paragraph after a heading is not indented.
+- PDF fonts are replaced by Word fonts: Computer Modern / Latin Modern / CM-Super → Cambria, Times-like fonts and Libertine → Times New Roman, Palatino → Palatino Linotype, Helvetica → Arial, typewriter → Consolas. The choice was measured on the corpus (Cambria breaks the most lines where LaTeX does).
+- The element map records each element's Word style and its PDF font and size; `tejtex build` makes the map whenever the layout is measured.
+- `scripts/fidelity_check.py`: columns *same size* and *same lines*; `--plain` measures without the new styles; `--cm` and `--libertine` try other substitutes.
+- Two more gaps in [corpus/GAPS.md](corpus/GAPS.md): footnotes at the end of the document instead of the page foot (F02, planned for 7.5) and the article's "Abstract" label (in A05).
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build

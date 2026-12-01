@@ -38,9 +38,9 @@ def read_doc(src, cfg):
     return doc
 
 
-def write_doc(doc, out, geo=None):
+def write_doc(doc, out, geo=None, ts=None):
     try:
-        backend.write(doc, out, geo)
+        backend.write(doc, out, geo, ts)
     except OSError as e:
         raise TejtexError(f"cannot write {out}: {e.strerror or e}", Exit.FILE)
 

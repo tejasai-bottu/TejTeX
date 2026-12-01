@@ -29,7 +29,7 @@ Making the map never fails the build: if it cannot be made, TejTeX warns and wri
 | `code` | `verbatim` |
 | `bibliography`, `bib-entry` | The bibliography and its entries |
 
-For every element the map records: `kind`, `name`, `parent`, `src` (source file and lines), `boxes` (page and rectangle in points from the top-left corner, one box per column or page the element occupies), `order` (position in the PDF's reading order), `status`, `confidence`, `same`, `note`, `expected` (the text in the document model) and `found` (the text in the PDF).
+For every element the map records: `kind`, `name`, `parent`, `src` (source file and lines), `boxes` (page and rectangle in points from the top-left corner, one box per column or page the element occupies), `order` (position in the PDF's reading order), `status`, `confidence`, `same`, `note`, `expected` (the text in the document model), `found` (the text in the PDF), `style` (the Word style the element is written with, for blocks) and `font` and `size` (the PDF font and size of most of its own text). Phase 7.3 measures the Word styles from `style`, `font` and `size`.
 
 ## How elements are found
 

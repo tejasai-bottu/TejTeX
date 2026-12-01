@@ -14,7 +14,7 @@ from .media import Media
 from .numbering import build, left, link
 from .package import clean, new, save
 from .page import last, setup, split
-from .styles import ensure
+from .styles import ensure, fit
 from .tables import ends_with_table, finish, grid
 
 
@@ -28,15 +28,19 @@ def numbered(b):
 
 
 class Writer:
-    def __init__(self, doc, geo=None):
+    def __init__(self, doc, geo=None, ts=None):
         self.doc = doc
         self.geo = geo
+        self.ts = ts
+        self.fresh = False
         m = doc.meta
         self.d = new(text(m.title), "; ".join(name(a) for a in m.authors))
         if geo:
             setup(self.d, geo)
         self.col = Pt(geo.column) if geo and geo.columns == 2 else None
         self.st = ensure(self.d, doc.ctx.styles)
+        if ts:
+            fit(self.st, ts)
         self.ids = build(self.d, doc.ctx.numbering)
         link(self.st, doc.ctx.numbering, self.ids)
         self.linked = doc.ctx.numbering.heading is not None
@@ -167,6 +171,8 @@ class Writer:
         if type(b) not in BLOCKS:
             raise TejtexError(f"the backend has no handler for {type(b).__name__}", Exit.INTERNAL)
         f = BLOCKS[type(b)]
+        if type(b) not in (Paragraph, Heading):
+            self.fresh = False
         if f:
             f(self, b)
             return
@@ -175,6 +181,9 @@ class Writer:
 
     def paragraph(self, b):
         p = self.para("", b.style)
+        if self.ts and self.fresh and b.style == "BodyText":
+            p.paragraph_format.first_line_indent = Pt(0)
+        self.fresh = False
         self.inlines(p, b.inlines)
 
     def items(self, b):
@@ -274,6 +283,7 @@ class Writer:
         k = self.start(p, b.bookmark)
         self.inlines(p, b.inlines)
         self.end(p, k)
+        self.fresh = True
 
     def inlines(self, p, items):
         for x in items:
@@ -437,8 +447,8 @@ INLINES = {
 PARTS = {Document, Meta, ListItem, Row, Cell, BibEntry, Seq}
 
 
-def render(doc, geo=None):
-    data = Writer(doc, geo).run()
+def render(doc, geo=None, ts=None):
+    data = Writer(doc, geo, ts).run()
     bad = check(data)
     if bad:
         raise TejtexError("the generated DOCX package is invalid: " + bad[0], Exit.INTERNAL)

@@ -69,3 +69,20 @@ def test_places_compare_first_boxes_of_text_elements():
     assert r["same page"] == pytest.approx(200 / 3)
     assert r["in place"] == pytest.approx(100 / 3)
     assert r["median dy"] == 16
+
+
+def test_looks_compare_sizes_and_line_counts():
+    def e(i, kind, size, *bs, status="mapped"):
+        return SimpleNamespace(id=i, kind=kind, status=status, size=size, boxes=list(bs))
+
+    def b(y0, y1):
+        return SimpleNamespace(page=1, x0=72, y0=y0, x1=300, y1=y1)
+
+    lay = SimpleNamespace(size=10.0, leading=12.0)
+    a = SimpleNamespace(lay=lay, els=[e(0, "paragraph", 10.0, b(100, 146)), e(1, "heading", 14.4, b(200, 214.4)),
+                                      e(2, "paragraph", 10.0, b(300, 334), b(50, 60)), e(3, "math", 10.0, b(1, 2))])
+    w = SimpleNamespace(lay=lay, els=[e(0, "paragraph", 10.0, b(90, 136.5)), e(1, "heading", 12.0, b(200, 212)),
+                                      e(2, "paragraph", 10.0, b(300, 358)), e(3, "math", 11.0, b(1, 2))])
+    r = fc.looks(a, w)
+    assert r["same size"] == pytest.approx(200 / 3)
+    assert r["same lines"] == pytest.approx(200 / 3)

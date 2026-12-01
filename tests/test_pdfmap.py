@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tejtex import build, compiler, layout, pdfmap, pdftext, synctex
+from tejtex import build, compiler, layout, pdfmap, pdftext, synctex, typeset
 from tejtex.cli import main
 from tejtex.config import Config
 from tejtex.errors import Exit
@@ -194,6 +194,20 @@ def test_real_paragraph_in_two_columns(mapped):
     gutter = lay.left + lay.column_width
     assert a["x1"] <= gutter + 0.5 and b["x0"] >= gutter + lay.column_sep - 0.5
     assert inside(a, place(lines, "MKSPLITSTART")) and inside(b, place(lines, "MKSPLITEND"))
+
+
+def test_real_styles_fonts_and_sizes(mapped):
+    eng, src, m, lines, shapes, lay = mapped
+
+    def one(kind, word):
+        (e,) = [x for x in m["elements"] if x["kind"] == kind and x["expected"].startswith(word)]
+        return e
+
+    t, h, p, c, f = one("title", "MKTITLE"), one("heading", "MKHEAD"), one("paragraph", "MKPARA"), one("code", "MKCODE"), one("caption", "MKFIGCAP")
+    assert (t["style"], h["style"], p["style"], c["style"], f["style"]) == ("Title", "Heading1", "BodyText", "SourceCode", "Caption")
+    assert abs(p["size"] - lay.size) < 0.6 and t["size"] > h["size"] > p["size"]
+    assert typeset.family(p["font"]) == typeset.CM and typeset.family(c["font"]) == "Consolas"
+    assert typeset.BOLD.search(h["font"]) and not typeset.BOLD.search(p["font"])
 
 
 def test_real_footnote_mark_and_body(mapped):
