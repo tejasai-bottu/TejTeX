@@ -20,6 +20,8 @@ Real-looking LaTeX papers that every part of TejTeX is run against. They are the
 
 **Samples from the TeX distribution** (`dist`). The sample papers that ship with the publisher classes (IEEEtran, elsarticle, REVTeX, acmart). They are *not* copied into this repository: the scripts read them from the installed TeX distribution (`texmf-dist/doc/…`) and build a temporary copy. They run wherever the class and its documentation are installed and are skipped elsewhere.
 
+[GAPS.md](GAPS.md) is the tracked list of what the Word output is missing or gets wrong on these papers (missing content, wrong content, unsupported constructs, wrongly built structures), kept apart from the element map's positioning problems. `python scripts/gap_check.py > gaps.json` produces the raw findings.
+
 ## Rules for adding a paper
 
 1. One folder per paper with `main.tex` and everything it needs (images, `.bib`). No generated files.

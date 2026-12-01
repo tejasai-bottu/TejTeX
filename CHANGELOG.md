@@ -46,6 +46,10 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - Fixed: a title or author list longer than 255 characters stopped the DOCX step with an internal error (Word's document properties allow 255); the properties now hold the authors' names only, cut at 255 characters.
 - `scripts/map_check.py` draws the map on the rendered pages; `scripts/corpus_check.py` reports mapping figures for every corpus paper.
 
+### Document-model gaps (before Phase 7)
+- `scripts/gap_check.py`: for every piece of PDF text that no element of the document model accounts for, SyncTeX names the LaTeX command that printed it; with the unsupported constructs and the unlocated elements this gives the raw findings.
+- `corpus/GAPS.md`: the tracked list (31 items): missing content (REVTeX and ACM title blocks, ACM and Elsevier front matter, class-printed titles, float captions, table notes, algorithms), wrong content (`\today` as 1970-01-01, ACM's CCS XML in the text, BibTeX-styled bibliographies, `\char`), unsupported constructs, wrongly built tables, and the element map's positioning problems kept apart.
+
 ### Benchmark corpus
 - `corpus/`: seven papers written for TejTeX (equations, two columns, tables, TikZ and pgfplots, report structure, custom packages, XeLaTeX, LuaLaTeX) and five publisher-class samples read from the TeX distribution (IEEEtran conference and journal, elsarticle, REVTeX, acmart).
 - `scripts/corpus_check.py` measures every paper; `corpus/STATUS.md` holds the result; `tests/test_papers.py` checks the invariants.
