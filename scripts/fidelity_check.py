@@ -1,0 +1,186 @@
+import argparse
+import dataclasses
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+from statistics import median
+
+from PIL import Image, ImageChops, ImageFilter
+
+from tejtex import build, pdfmap, pdftext, synctex
+from tejtex.config import Config
+from tejtex.layout import read
+
+ROOT = Path(__file__).resolve().parent.parent / "corpus"
+HERE = Path(__file__).resolve().parent
+DPI = 72
+NEAR = 4.0
+TEXT = {"title", "author", "heading", "paragraph", "list-item", "theorem", "caption", "cell", "footnote", "code", "bib-entry", "equation"}
+LOST = {"placeholder", "tikz"}
+MATH = {"math", "equation"}
+
+
+def source(p):
+    if "file" in p:
+        return ROOT / p["file"]
+    r = subprocess.run(["kpsewhich", "-var-value=TEXMFDIST"], capture_output=True, text=True)
+    f = Path(r.stdout.strip()) / "doc" / p["dist"]
+    return f if f.is_file() else None
+
+
+def render(docx, out, how):
+    out.mkdir(parents=True, exist_ok=True)
+    if how == "word":
+        r = subprocess.run(["cscript", "//nologo", str(HERE / "word_pdf.vbs"), str(out), str(docx)], capture_output=True, text=True, timeout=600)
+        if r.returncode == 2:
+            raise SystemExit("Word attached to an instance that was already running; close nothing, try again later")
+    else:
+        subprocess.run([shutil.which("soffice") or "soffice", "--headless", "--convert-to", "pdf", "--outdir", str(out), str(docx)], capture_output=True, timeout=600)
+    pdf = out / (docx.stem + ".pdf")
+    if not pdf.is_file():
+        raise RuntimeError(f"{how} did not render {docx.name}")
+    return pdf
+
+
+def images(pdf, folder, tag):
+    subprocess.run(["pdftoppm", "-gray", "-r", str(DPI), "-png", str(pdf), str(folder / tag)], capture_output=True, check=True)
+    return [Image.open(f).convert("L") for f in sorted(folder.glob(tag + "-*.png"))]
+
+
+def ink(img):
+    return img.point(lambda v: 255 if v < 160 else 0)
+
+
+def count(img):
+    return img.histogram()[255]
+
+
+def compare(a, b):
+    w = Image.new("L", a.size, 255)
+    if b is not None:
+        w.paste(b, (0, 0))
+    x, y = ink(a), ink(w)
+    gx, gy = x.filter(ImageFilter.MaxFilter(5)), y.filter(ImageFilter.MaxFilter(5))
+    nx, ny = count(x), count(y)
+    hx, hy = count(ImageChops.multiply(x, gy)), count(ImageChops.multiply(y, gx))
+    p = hy / ny if ny else 1.0
+    r = hx / nx if nx else 1.0
+    diff = 1.0 - (2 * p * r / (p + r) if p + r else 0.0)
+    pic = Image.merge("RGB", (ImageChops.invert(y), ImageChops.invert(ImageChops.lighter(x, y)), ImageChops.invert(x)))
+    return diff, pic
+
+
+def editable(m, docx):
+    omml = b"<m:oMath" in zipfile.ZipFile(docx).read("word/document.xml")
+    kinds = {e.id: e.kind for e in m.els}
+    body = [g for g in range(len(m.gl)) if m.line_of(g).region == "body"]
+    n = max(len(body), 1)
+    out = {"native": 0, "tex source": 0, "not converted": 0, "missing": 0}
+    for g in body:
+        k = kinds.get(m.owner[g])
+        if k is None:
+            out["missing"] += 1
+        elif k in LOST:
+            out["not converted"] += 1
+        elif k in MATH and not omml:
+            out["tex source"] += 1
+        else:
+            out["native"] += 1
+    return {k: 100 * v / n for k, v in out.items()}
+
+
+def places(a, b):
+    same = near = seen = 0
+    dy = []
+    for e in a.els:
+        if e.kind not in TEXT or e.status != "mapped" or not e.boxes:
+            continue
+        seen += 1
+        f = b.els[e.id]
+        if f.status not in ("mapped", "partial") or not f.boxes:
+            continue
+        x, y = e.boxes[0], f.boxes[0]
+        if x.page != y.page:
+            continue
+        same += 1
+        dy.append(abs(x.y0 - y.y0))
+        if abs(x.x0 - y.x0) <= NEAR and abs(x.y0 - y.y0) <= NEAR:
+            near += 1
+    n = max(seen, 1)
+    return {"elements": seen, "same page": 100 * same / n, "in place": 100 * near / n, "median dy": median(dy) if dy else None}
+
+
+def check(p, how, out, work):
+    src = source(p)
+    d = Path(work) / p["name"]
+    shutil.copytree(src.parent, d)
+    tex = (d / src.name).resolve()
+    cfg = Config(engine=p["engine"])
+    pdf = build.build_pdf(tex, cfg)
+    lay = read(build.read_log(tex, pdf), pdf)
+    docx, doc = build.compile_doc(tex, tex.with_suffix(".docx"), cfg)
+    lines, shapes = pdftext.read_all(pdf, lay)
+    a = pdfmap.Mapper(doc, lines, shapes, synctex.read(pdf, d), lay, d)
+    a.run()
+    wpdf = render(docx, Path(work) / (p["name"] + "-" + how), how)
+    wl = dataclasses.replace(lay, measured=False)
+    wlines, wshapes = pdftext.read_all(wpdf, wl)
+    b = pdfmap.Mapper(doc, wlines, wshapes, synctex.read(wpdf, Path(work) / "none"), wl, d)
+    b.run()
+    pics = Path(work) / (p["name"] + "-pages")
+    pics.mkdir()
+    la, wo = images(pdf, pics, "l"), images(wpdf, pics, "w")
+    diffs = []
+    for i in range(max(len(la), len(wo))):
+        if i >= len(la):
+            diffs.append(1.0)
+            continue
+        diff, pic = compare(la[i], wo[i] if i < len(wo) else None)
+        diffs.append(diff)
+        if out:
+            pic.save(out / f"{p['name']}-{how}-{i + 1}.png")
+    return {
+        "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
+        "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
+        **places(a, b), **editable(a, docx),
+    }
+
+
+def table(rows):
+    head = ["paper", "class", "pages PDF/DOCX", "visual difference", "same page", "in place", "native", "TeX source", "not converted", "missing"]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {r['visual difference']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
+    return "\n".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--renderer", choices=["word", "libreoffice"], default="word" if sys.platform == "win32" else "libreoffice")
+    ap.add_argument("--out")
+    ap.add_argument("--json")
+    args = ap.parse_args()
+    out = Path(args.out) if args.out else None
+    if out:
+        out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    with tempfile.TemporaryDirectory() as t:
+        for p in json.loads((ROOT / "papers.json").read_text()):
+            if args.names and p["name"] not in args.names:
+                continue
+            if source(p) is None:
+                continue
+            rows.append(check(p, args.renderer, out, t))
+            print(f"{p['name']}: {rows[-1]['visual difference']:.1f}% different, {rows[-1]['in place']:.1f}% in place", file=sys.stderr)
+    if args.json:
+        Path(args.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    print(table(rows))
+
+
+if __name__ == "__main__":
+    main()

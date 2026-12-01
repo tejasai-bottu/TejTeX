@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)). Phase 6: 6.1 (unified build) and 6.2 (build probe, layout model: [layout.md](layout.md)) complete ([phase6-test-report.md](phase6-test-report.md)); 6.3 element positions: 6.3 complete: 6.3.1 PDF text lines, 6.3.2 SyncTeX, 6.3.3 element map ([elements.md](elements.md)), validated on the [corpus](../corpus/README.md). Phase 7 is next.
+Goal and requirements: [ADR 0004](decisions/0004-fidelity-goal.md). Phases 1–5 are complete (see [CHANGELOG.md](../CHANGELOG.md)). Phase 6: 6.1 (unified build) and 6.2 (build probe, layout model: [layout.md](layout.md)) complete ([phase6-test-report.md](phase6-test-report.md)); 6.3 element positions: 6.3 complete: 6.3.1 PDF text lines, 6.3.2 SyncTeX, 6.3.3 element map ([elements.md](elements.md)), validated on the [corpus](../corpus/README.md); gaps of the document model tracked in [GAPS.md](../corpus/GAPS.md). Phase 7 in progress: 7.1 fidelity harness and baseline ([phase7-test-report.md](phase7-test-report.md)); every Phase 7 step is measured by rendering the DOCX with Word and comparing it with the PDF.
 
 | Phase | Name | Main work | Done when |
 |---|---|---|---|

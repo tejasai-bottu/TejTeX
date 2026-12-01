@@ -60,6 +60,7 @@ def build(d, eng):
     for n in eng.nums:
         x = el("num", root, numId=n0 + n.id)
         el("abstractNumId", x, val=a0 + n.abstract)
-        el("startOverride", el("lvlOverride", x, ilvl=n.level), val=n.start)
+        if n is not eng.heading:
+            el("startOverride", el("lvlOverride", x, ilvl=n.level), val=n.start)
         ids[n.id] = n0 + n.id
     return ids

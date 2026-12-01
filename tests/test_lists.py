@@ -8,7 +8,7 @@ from tejtex import backend, frontend, ir
 from tejtex.backend.check import check
 from tejtex.config import Config
 from tejtex.frontend import items, options
-from tejtex.ir.nodes import List, ListItem, Paragraph, TextRun, walk
+from tejtex.ir.nodes import Heading, List, ListItem, Paragraph, TextRun, walk
 
 DATA = Path(__file__).parent / "data"
 
@@ -55,6 +55,17 @@ def test_numbering_part_keeps_the_template_definitions():
     assert a.find(W + "multiLevelType").get(W + "val") == "hybridMultilevel"
     assert len(a.findall(W + "lvl")) == 9
     assert check(data) == []
+
+
+def test_heading_numbers_do_not_restart_in_word():
+    data = render(Heading(1, [TextRun("One")], "Heading1", "1"), p("a"), Heading(1, [TextRun("Two")], "Heading1", "2"),
+                  List("ordered", [ListItem([p("b")])]))
+    styles = part(data, "word/styles.xml")
+    (h,) = [x for x in styles.findall(W + "style") if x.get(W + "styleId") == "Heading1"]
+    nid = h.find(f"{W}pPr/{W}numPr/{W}numId").get(W + "val")
+    nums = {n.get(W + "numId"): n for n in part(data, "word/numbering.xml").findall(W + "num")}
+    assert nums[nid].find(W + "lvlOverride") is None
+    assert [n for k, n in nums.items() if k != nid and n.find(W + "lvlOverride") is not None]
 
 
 def test_items_use_native_numbering():

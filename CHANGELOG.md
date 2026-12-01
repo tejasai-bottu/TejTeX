@@ -2,7 +2,15 @@
 
 All dates are 2026. Version 0.1.0 is not released yet.
 
-## Phase 6 — Dual build and measurement (in progress)
+## Phase 7 — Page and typography (in progress)
+
+### 7.1 Fidelity harness
+- `scripts/fidelity_check.py`: builds each corpus paper, renders its DOCX to PDF (Word, or LibreOffice on Linux), compares every page with the LaTeX PDF (ink overlap with a 2 pt tolerance) and every text element's place (element map on both PDFs), and reports the share of the PDF's text that is native in the DOCX, mathematics as TeX source, not converted, or missing. Overlays show both pages in one image.
+- `scripts/word_pdf.vbs`: renders DOCX files to PDF in Word's own hidden instance and never touches a Word that is already running.
+- Fixed (found by the first Word render): every top-level heading was numbered 1 in Word (the heading list carried a restart that Word applies to every style-numbered heading); `\ref` fields to sections and theorem numbers followed it.
+- Baseline on the corpus recorded in [docs/phase7-test-report.md](docs/phase7-test-report.md): mean visual difference 83%, 0% of the elements in place, 84% of the text native.
+
+## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build
 - `tejtex build main.tex` runs the user's LaTeX build with latexmk, then compiles the DOCX; `main.pdf` and `main.docx` come from one command.
