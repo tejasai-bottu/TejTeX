@@ -5,8 +5,8 @@ import signal
 import subprocess
 from pathlib import Path
 
-from . import layout, pdfmap, synctex
-from .compiler import compile_doc, paths
+from . import geometry, layout, pdfmap, synctex
+from .compiler import paths, read_doc, write_doc
 from .errors import Exit, TejtexError
 
 log = logging.getLogger("tejtex")
@@ -154,19 +154,26 @@ def build(src, out, cfg, map_out=None):
     lay = layout.read(read_log(src, pdf), pdf)
     if not lay.measured:
         log.warning("the layout could not be measured (it needs LaTeX 2020-10 or newer and latexmk's standard commands)")
-    docx, doc = compile_doc(src, out, cfg)
-    if map_out:
-        write_map(doc, pdf, lay, src, cfg, Path(map_out))
-    return pdf, docx, lay
+    doc = read_doc(src, cfg)
+    m = None
+    if map_out or (lay.measured and any(p.columns == 2 for p in lay.pages)):
+        m = make_map(doc, pdf, lay, src, cfg, bool(map_out))
+    write_doc(doc, out, geometry.make(lay, m))
+    if map_out and m is not None:
+        write_map(m, src, Path(map_out))
+    return pdf, out, lay
 
 
-def write_map(doc, pdf, lay, src, cfg, out):
+def make_map(doc, pdf, lay, src, cfg, loud):
     root = Path(cfg.root).resolve() if cfg.root else src.parent
     try:
-        m = pdfmap.make(doc, pdf, lay, src.parent, root)
+        return pdfmap.make(doc, pdf, lay, src.parent, root)
     except Exception as e:
-        log.warning("the element map could not be made: %s: %s", type(e).__name__, e)
+        log.log(logging.WARNING if loud else logging.DEBUG, "the element map could not be made: %s: %s", type(e).__name__, e)
         return None
+
+
+def write_map(m, src, out):
     text = m.to_json() if out.suffix.lower() == ".json" else pdfmap.report(m, src.name)
     try:
         out.write_text(text, encoding="utf-8")

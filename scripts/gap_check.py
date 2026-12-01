@@ -63,7 +63,7 @@ def analyse(p, eng, work):
     cfg = Config(engine=eng)
     pdf = build.build_pdf(tex, cfg)
     lay = read(build.read_log(tex, pdf), pdf)
-    docx, doc = build.compile_doc(tex, tex.with_suffix(".docx"), cfg)
+    doc = build.read_doc(tex, cfg)
     lines, shapes = pdftext.read_all(pdf, lay)
     sync = synctex.read(pdf, d)
     m = pdfmap.Mapper(doc, lines, shapes, sync, lay, d)

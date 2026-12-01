@@ -27,13 +27,13 @@ def length(s, wide, tall):
 
 
 class Media:
-    def __init__(self, d, rels):
+    def __init__(self, d, rels, wide=None):
         self.d = d
         self.rels = {r.id: r for r in rels if r.kind == "image"}
         self.pics = {}
         self.n = 0
         s = d.sections[-1]
-        self.wide = s.page_width - s.left_margin - s.right_margin
+        self.wide = wide or s.page_width - s.left_margin - s.right_margin
         self.tall = s.page_height - s.top_margin - s.bottom_margin
 
     def picture(self, rid):

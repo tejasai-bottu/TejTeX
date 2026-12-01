@@ -72,9 +72,61 @@ Reading the baseline:
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 579 passed, 8 skipped (corpus papers and the IEEE author test, whose classes or packages are not installed there) |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 586 passed, 1 skipped (symlinks), 22 min |
+| GitHub Actions run 46704933049, commit `706cdb1` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green (Word is not available there; the harness tests use synthetic pages) |
 
 ### Known limits of the measures
 
 - The visual difference is strict and says nothing about structure: a line 3 pt off counts like a missing line, and a different font alone gives a large difference. It is meant to fall towards zero as the page is reproduced, and to catch regressions.
 - Elements are located in the Word PDF by their text, without SyncTeX. Mathematics written as TeX source cannot be found there, so equations count as not on the same page until Phase 8.
 - Word is the reference renderer. LibreOffice results are reported for Linux only and differ from Word in details (it did not show the heading-number bug).
+
+## 7.2 Page geometry
+
+Date: 1 December 2026.
+
+### What was built
+
+- `tejtex.geometry.make(layout, map)` turns the layout model into the DOCX page: paper size; top, bottom, left and right margins; header distance (`head_top`) and footer distance (from `foot_skip`); mirrored margins when odd and even pages differ; two columns with the measured `\columnwidth` and `\columnsep` when most pages have two.
+- Two-column title area: the element map says which of title, authors, date and abstract cross the gutter on the first page. Those go into a one-column section that ends on the last of them (the section break sits in that paragraph, so no empty line is added); the body follows in a continuous two-column section. IEEEtran and article put the abstract in the first column, REVTeX and acmart across the page, and the map finds this without class-specific rules.
+- `backend/page.py` writes the section properties; tables and images in the columns are sized to the column width instead of the page.
+- `tejtex build` now reads the document model first, makes the element map when the layout has two columns or `--map` is given, and writes the DOCX with the geometry. A failing map only loses the title section (with `--map` it is reported, as before). `tejtex compile` and builds without a measured layout keep the template's page.
+- `scripts/fidelity_check.py`: new columns *page size* and *left aligned* (share of text elements whose left edge is within 4 pt of the PDF's, on any page), and `--template` to measure the DOCX on the template page.
+
+### Validation (Word 16.0, all twelve papers, before → after)
+
+"Before" is measured with `--template`, which reproduces the 7.1 baseline exactly.
+
+| Paper | Pages PDF/DOCX | Page size | Visual difference | Left aligned | Same page | In place |
+|---|---|---|---|---|---|---|
+| math-article | 2/3 → 2/2 | differs → same | 85.6 → 78.2% | 8.7 → 39.1% | 69.6 → 78.3% | 0.0 → 4.3% |
+| twocol-tables | 2/3 → 2/2 | same → same | 85.6 → 66.8% | 2.4 → 39.0% | 75.6 → 69.5% | 0.0 → 1.2% |
+| tikz-figures | 2/1 → 2/1 | differs → same | 92.3 → 93.3% | 0.0 → 61.5% | 92.3 → 92.3% | 0.0 → 0.0% |
+| report-structure | 8/2 → 8/2 | differs → same | 98.2 → 98.2% | 3.2 → 23.8% | 3.2 → 3.2% | 0.0 → 0.0% |
+| custom-packages | 2/2 → 2/1 | differs → same | 63.6 → 85.0% | 4.3 → 56.5% | 69.6 → 60.9% | 0.0 → 4.3% |
+| xelatex-unicode | 1/1 → 1/1 | differs → same | 58.5 → 86.0% | 0.0 → 77.8% | 100.0 → 100.0% | 0.0 → 0.0% |
+| lualatex-twocol | 1/1 → 1/1 | differs → same | 73.2 → 75.8% | 0.0 → 33.3% | 100.0 → 100.0% | 0.0 → 0.0% |
+| ieee-conference | 1/2 → 1/1 | same → same | 91.3 → 79.2% | 0.0 → 10.5% | 78.9 → 100.0% | 0.0 → 0.0% |
+| ieee-journal | 1/2 → 1/1 | same → same | 90.3 → 85.1% | 0.0 → 10.3% | 62.1 → 100.0% | 0.0 → 0.0% |
+| elsevier-article | 4/2 → 4/2 | same → same | 97.0 → 97.2% | 12.0 → 32.0% | 0.0 → 0.0% | 0.0 → 0.0% |
+| aps-revtex | 7/14 → 7/10 | same → same | 81.1 → 66.6% | 0.8 → 16.7% | 7.0 → 14.3% | 0.0 → 0.0% |
+| acm-sigconf | 6/14 → 6/11 | same → same | 81.6 → 72.4% | 1.0 → 34.8% | 7.2 → 16.4% | 0.0 → 0.0% |
+
+Means: visual difference 83.2 → 82.0%, left aligned 2.7 → 36.3%, same page 55.5 → 61.2%. The overlays (`review/7.2/before`, `review/7.2/after`) were checked by eye for the IEEE conference paper, the REVTeX sample and `xelatex-unicode`: the text block and the two columns sit where LaTeX put them, and the title area spans the page.
+
+Reading the results:
+
+- **What 7.2 controls is now right:** every DOCX has the PDF's paper size (6 papers had the template's US Letter page instead before) and its text block; two-column papers have two columns. Page counts moved towards the PDF's (IEEE 2 → 1 page, REVTeX 14 → 10, ACM 14 → 11, twocol-tables and math-article 3 → 2).
+- **Left edges** of paragraphs, headings and other text now coincide with the PDF's for 10–78% of the elements (0–12% before). In two-column papers the share stays lower because text that LaTeX sets in one column often lands in the other in Word.
+- **The visual difference** fell for six papers (twocol-tables 85.6 → 66.8%, REVTeX 81.1 → 66.6%, IEEE conference 91.3 → 79.2%, ACM 81.6 → 72.4%) and rose for five (xelatex-unicode 58.5 → 86.0%, custom-packages 63.6 → 85.0%). The rises are not a geometry error: with the right margins the lines are as long as in LaTeX, but Word still uses Calibri 11 pt with its own spacing, so the lines and their heights differ from the PDF's; with the wrong margins before, some lines happened to overlap the PDF's. Nothing is "in place" yet for the same reason. Fonts, sizes and spacing are 7.3.
+- **Not yet:** the IEEE author block is stacked instead of side by side (7.4); full-width floats and equations inside two-column text (`table*`, `figure*`, REVTeX `widetext`) stay in the column (Phase 9); title pages and forced page breaks (report, Elsevier's preprint pages) are 7.6.
+- During one run Word did not finish exporting the ACM sample within 10 minutes while the laptop was unattended; the same DOCX exported in 6 seconds on three later runs, and the full run then completed. The harness now records such a failure and continues with the next paper.
+
+### Tests
+
+- `tests/test_geometry.py` (10): no geometry without a measured layout; one-column margins, header and footer distances; two columns with the measured column width and gap; the title-area split from the map's boxes (and none without a map); mostly one-column documents stay one column; mirrored margins; section properties, the paragraph that carries the section break, the continuous two-column section and table widths in the DOCX (package check passes); the template page without geometry; and a real `tejtex build` of an A4 two-column article whose DOCX has the A4 page, 2 cm margins, 8 mm column gap and the title section ending at the author.
+- `tests/test_fidelity.py`: left-aligned share.
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 589 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 594 passed, 3 skipped (symlinks; two console-script tests because Smart App Control blocks the freshly installed `tejtex.exe`, as in 6.1), 28 min |

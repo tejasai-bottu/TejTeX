@@ -27,8 +27,7 @@ def compile_file(src, out, cfg):
     return compile_doc(src, out, cfg)[0]
 
 
-def compile_doc(src, out, cfg):
-    src, out = paths(src, out)
+def read_doc(src, cfg):
     ast, rep, s = frontend.read(src, cfg)
     doc = ir.build(ast, rep, s, cfg)
     for d in rep.diags:
@@ -36,8 +35,18 @@ def compile_doc(src, out, cfg):
     if rep.diags:
         n = Counter(d.category or "other" for d in rep.diags)
         log.info("%d diagnostics: %s", len(rep.diags), ", ".join(f"{v} {k}" for k, v in sorted(n.items())))
+    return doc
+
+
+def write_doc(doc, out, geo=None):
     try:
-        backend.write(doc, out)
+        backend.write(doc, out, geo)
     except OSError as e:
         raise TejtexError(f"cannot write {out}: {e.strerror or e}", Exit.FILE)
+
+
+def compile_doc(src, out, cfg):
+    src, out = paths(src, out)
+    doc = read_doc(src, cfg)
+    write_doc(doc, out)
     return out, doc

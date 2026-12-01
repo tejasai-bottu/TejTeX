@@ -1,7 +1,7 @@
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Twips
+from docx.shared import Pt, Twips
 
 from ..errors import Exit, TejtexError
 from ..ir.nodes import (
@@ -13,6 +13,7 @@ from .check import check
 from .media import Media
 from .numbering import build, left, link
 from .package import clean, new, save
+from .page import last, setup, split
 from .styles import ensure
 from .tables import ends_with_table, finish, grid
 
@@ -27,15 +28,19 @@ def numbered(b):
 
 
 class Writer:
-    def __init__(self, doc):
+    def __init__(self, doc, geo=None):
         self.doc = doc
+        self.geo = geo
         m = doc.meta
         self.d = new(text(m.title), "; ".join(name(a) for a in m.authors))
+        if geo:
+            setup(self.d, geo)
+        self.col = Pt(geo.column) if geo and geo.columns == 2 else None
         self.st = ensure(self.d, doc.ctx.styles)
         self.ids = build(self.d, doc.ctx.numbering)
         link(self.st, doc.ctx.numbering, self.ids)
         self.linked = doc.ctx.numbering.heading is not None
-        self.media = Media(self.d, doc.ctx.rels.rels)
+        self.media = Media(self.d, doc.ctx.rels.rels, self.col)
         for r in doc.ctx.rels.rels:
             if r.kind == "hyperlink":
                 self.d.part.rels.add_relationship(RT.HYPERLINK, r.target, r.id, True)
@@ -210,7 +215,7 @@ class Writer:
             return
         if ends_with_table(self.box):
             self.para()
-        t, cells = grid(self.box, b)
+        t, cells = grid(self.box, b, self.col.twips if self.col and self.box is self.d else None)
         t.style = self.st[b.style]
         old = self.box, self.indent
         self.indent = None
@@ -377,14 +382,28 @@ class Writer:
 
     def meta(self):
         m = self.doc.meta
+        k = 0
         if m.title:
             self.line("Title", m.title)
+            k = self.cut(k, text(m.title))
         for a in m.authors:
             self.line("Author", a)
+            k = self.cut(k, text(a))
         if m.date:
             self.line("Date", m.date)
+            k = self.cut(k, text(m.date))
         for b in m.abstract:
             self.block(b)
+        if m.abstract:
+            self.cut(k, "abstract")
+
+    def cut(self, k, s):
+        if s.strip():
+            k += 1
+            if self.geo and self.geo.columns == 2 and k == self.geo.lead:
+                self.flush()
+                split(self.d)
+        return k
 
     def notes(self):
         for n in walk(self.doc):
@@ -401,6 +420,8 @@ class Writer:
         self.notes()
         if self.pending:
             self.para()
+        if self.geo:
+            last(self.d, self.geo)
         return save(self.d)
 
 
@@ -416,8 +437,8 @@ INLINES = {
 PARTS = {Document, Meta, ListItem, Row, Cell, BibEntry, Seq}
 
 
-def render(doc):
-    data = Writer(doc).run()
+def render(doc, geo=None):
+    data = Writer(doc, geo).run()
     bad = check(data)
     if bad:
         raise TejtexError("the generated DOCX package is invalid: " + bad[0], Exit.INTERNAL)

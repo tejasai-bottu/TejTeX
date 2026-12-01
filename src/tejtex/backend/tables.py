@@ -35,10 +35,10 @@ def widths(fr, n, total):
     return [int(total * f) if f else int(rest) for f in fr]
 
 
-def grid(box, b):
+def grid(box, b, total=None):
     cells, nrows, ncols = place(b)
     t = box.add_table(nrows, ncols)
-    total = sum(col.width.twips for col in t.columns)
+    total = total or sum(col.width.twips for col in t.columns)
     ws = widths(b.widths, ncols, total)
     for i, col in enumerate(t.columns):
         col.width = Twips(ws[i])

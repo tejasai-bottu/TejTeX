@@ -10,6 +10,13 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - Fixed (found by the first Word render): every top-level heading was numbered 1 in Word (the heading list carried a restart that Word applies to every style-numbered heading); `\ref` fields to sections and theorem numbers followed it.
 - Baseline on the corpus recorded in [docs/phase7-test-report.md](docs/phase7-test-report.md): mean visual difference 83%, 0% of the elements in place, 84% of the text native.
 
+### 7.2 Page geometry
+- `tejtex build` writes the DOCX on the PDF's page: paper size, margins, header and footer distances, mirrored margins for two-sided layouts, and two columns with the measured column width and gap (`tejtex.geometry`, `backend/page.py`).
+- In two-column documents the title block (title, authors, date, and the abstract where the class sets it across the page) is a one-column section; the element map says how far it reaches. The body follows in a continuous two-column section.
+- Tables and images in the columns are sized to the column width.
+- `tejtex compile` and builds without a measured layout keep the template's page.
+- `scripts/fidelity_check.py --template` measures the DOCX on the template page, for before/after comparisons; a paper that fails to render no longer stops the run.
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build

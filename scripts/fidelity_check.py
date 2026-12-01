@@ -13,7 +13,6 @@ from PIL import Image, ImageChops, ImageFilter
 
 from tejtex import build, pdfmap, pdftext, synctex
 from tejtex.config import Config
-from tejtex.layout import read
 
 ROOT = Path(__file__).resolve().parent.parent / "corpus"
 HERE = Path(__file__).resolve().parent
@@ -94,7 +93,7 @@ def editable(m, docx):
 
 
 def places(a, b):
-    same = near = seen = 0
+    same = near = seen = left = 0
     dy = []
     for e in a.els:
         if e.kind not in TEXT or e.status != "mapped" or not e.boxes:
@@ -104,6 +103,7 @@ def places(a, b):
         if f.status not in ("mapped", "partial") or not f.boxes:
             continue
         x, y = e.boxes[0], f.boxes[0]
+        left += abs(x.x0 - y.x0) <= NEAR
         if x.page != y.page:
             continue
         same += 1
@@ -111,7 +111,7 @@ def places(a, b):
         if abs(x.x0 - y.x0) <= NEAR and abs(x.y0 - y.y0) <= NEAR:
             near += 1
     n = max(seen, 1)
-    return {"elements": seen, "same page": 100 * same / n, "in place": 100 * near / n, "median dy": median(dy) if dy else None}
+    return {"elements": seen, "left aligned": 100 * left / n, "same page": 100 * same / n, "in place": 100 * near / n, "median dy": median(dy) if dy else None}
 
 
 def check(p, how, out, work):
@@ -120,9 +120,8 @@ def check(p, how, out, work):
     shutil.copytree(src.parent, d)
     tex = (d / src.name).resolve()
     cfg = Config(engine=p["engine"])
-    pdf = build.build_pdf(tex, cfg)
-    lay = read(build.read_log(tex, pdf), pdf)
-    docx, doc = build.compile_doc(tex, tex.with_suffix(".docx"), cfg)
+    pdf, docx, lay = build.build(tex, tex.with_suffix(".docx"), cfg)
+    doc = build.read_doc(tex, cfg)
     lines, shapes = pdftext.read_all(pdf, lay)
     a = pdfmap.Mapper(doc, lines, shapes, synctex.read(pdf, d), lay, d)
     a.run()
@@ -145,16 +144,17 @@ def check(p, how, out, work):
             pic.save(out / f"{p['name']}-{how}-{i + 1}.png")
     return {
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
+        "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
         **places(a, b), **editable(a, docx),
     }
 
 
 def table(rows):
-    head = ["paper", "class", "pages PDF/DOCX", "visual difference", "same page", "in place", "native", "TeX source", "not converted", "missing"]
+    head = ["paper", "class", "pages PDF/DOCX", "page size", "visual difference", "left aligned", "same page", "in place", "native", "TeX source", "not converted", "missing"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
-        out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {r['visual difference']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
+        out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {'same' if r['page size'] else 'differs'} | {r['visual difference']:.1f}% | {r['left aligned']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
     return "\n".join(out)
 
 
@@ -164,7 +164,10 @@ def main():
     ap.add_argument("--renderer", choices=["word", "libreoffice"], default="word" if sys.platform == "win32" else "libreoffice")
     ap.add_argument("--out")
     ap.add_argument("--json")
+    ap.add_argument("--template", action="store_true", help="write the DOCX on the template page, as before Phase 7.2")
     args = ap.parse_args()
+    if args.template:
+        build.geometry.make = lambda *a: None
     out = Path(args.out) if args.out else None
     if out:
         out.mkdir(parents=True, exist_ok=True)
@@ -175,7 +178,11 @@ def main():
                 continue
             if source(p) is None:
                 continue
-            rows.append(check(p, args.renderer, out, t))
+            try:
+                rows.append(check(p, args.renderer, out, t))
+            except Exception as e:
+                print(f"{p['name']}: failed: {type(e).__name__}: {e}", file=sys.stderr)
+                continue
             print(f"{p['name']}: {rows[-1]['visual difference']:.1f}% different, {rows[-1]['in place']:.1f}% in place", file=sys.stderr)
     if args.json:
         Path(args.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")

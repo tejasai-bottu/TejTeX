@@ -65,6 +65,7 @@ def test_places_compare_first_boxes_of_text_elements():
             ("math", "mapped", box(1, 0, 0)), ("paragraph", "mapped", box(1, 72, 300)))
     r = fc.places(a, b)
     assert r["elements"] == 3
+    assert r["left aligned"] == pytest.approx(200 / 3)
     assert r["same page"] == pytest.approx(200 / 3)
     assert r["in place"] == pytest.approx(100 / 3)
     assert r["median dy"] == 16

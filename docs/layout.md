@@ -69,3 +69,7 @@ Limits:
 ## Elements
 
 The element map built on the text lines, the vector graphics of the PDF and SyncTeX is described in [elements.md](elements.md).
+
+## The page of the DOCX
+
+`tejtex build` gives the DOCX the page of the PDF (`tejtex.geometry`, Phase 7.2): the paper size, the margins (`top`, `bottom`, `left`, `right` of the layout), the header distance (`head_top`) and the footer distance (from `foot_skip`), mirrored margins when the odd and even pages differ, and two columns with the measured `\columnwidth` and `\columnsep` when most pages have two. In a two-column document the title block goes into a one-column section of its own, as far as the element map finds title, authors, date or abstract crossing the gutter on the first page (IEEE and article put the abstract in the first column, REVTeX and acmart across the page); the rest follows in a continuous two-column section. Tables and images in the columns are sized to the column. Without a measured layout (or with `tejtex compile`) the template's page is kept.
