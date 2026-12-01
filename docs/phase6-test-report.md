@@ -172,6 +172,8 @@ Date: 30 November 2026.
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 435 passed, 7 skipped: corpus papers whose packages or class are not installed there (siunitx, algorithm, luaotfload, and the five publisher-class samples) |
 | Windows 11 laptop (Python 3.14, TeX Live 2026) | 441 passed, 1 skipped (symlinks). All twelve corpus papers and all three engines run here |
+| GitHub Actions run 46499251702, commit with 6.3.2 (Ubuntu and Windows, Python 3.10 and 3.12) | Ubuntu jobs failed: XeLaTeX could not find TeX Gyre Termes by name, because TinyTeX's fonts are not registered with fontconfig on Linux. Windows jobs green |
+| GitHub Actions run 46500253424, commit `89d967f` (CI registers TinyTeX's fonts with fontconfig; failing tests are written to the run's annotations) | 4/4 jobs green |
 
 **What the real-document tests establish, for all three engines.**
 
@@ -210,9 +212,72 @@ The overlay of the test document was checked by eye (`review/6.3.2/`): the three
 - Positions inside a TikZ picture are not reliable (XeLaTeX reports node text at the picture's origin). Only the picture's box is used.
 - LuaLaTeX gives no usable source line for mathematics.
 - An image has no record of its own.
-- A setup that cannot write SyncTeX data (a custom engine command) is rebuilt with `-g` on every `tejtex build`, because TejTeX cannot tell it from a build that simply lacks the file.
+- A setup that cannot write SyncTeX data (a custom engine command) is rebuilt with `-g` on every `tejtex build`, because TejTeX cannot tell it from a build that simply lacks the file. (Solved in 6.3.3.)
 - The fallback build without the probe has no SyncTeX data.
 - Not yet mapped and not claimed: which IR element each place belongs to. That is 6.3.3.
+
+### 6.3.3 Element map
+
+Date: 30 November 2026.
+
+**What was built.** `src/tejtex/pdfmap.py` locates every element of the document model in the PDF ([elements.md](elements.md)): title block, headings, paragraphs, list items, theorems, inline mathematics, display equations and each equation number, citations, references, footnote marks and footnote texts, tables with each cell and the caption, figures with each image and the caption, TikZ pictures, unsupported constructs, code, bibliography entries. For each element it records page, boxes (one per page and column), reading order, source lines, status (`mapped`, `partial`, `missing`, `empty`), confidence (`high`, `medium`, `low`) and whether the PDF text matches the document model. `tejtex build --map map.json|map.md` writes it; the Markdown file is the element-level report.
+
+It combines the three sources: words of the document model are matched with the PDF's glyphs; elements without text take the glyphs between their matched neighbours; SyncTeX gives the source lines, confirms text matches and gives the boxes of display equations, TikZ pictures and `\includegraphics` line boxes; the PDF's image objects and vector graphics give image frames and table rules.
+
+Changes made on the way, each with tests:
+
+- `layout`/`pdftext`: the probe records `\columnwidth` and `\columnsep` at every shipout; a page is two-column when LaTeX says so or when these values describe two columns. REVTeX's pages are now read in two columns (its class leaves LaTeX's two-column switch off).
+- `pdftext`: superscripts, subscripts and accents join their line before a page is split into columns (a `\thanks` mark past the gutter used to land in the right column); a row in a different column on the same baseline keeps its own font size.
+- Words are cut at baseline changes, not size changes, so small caps (IEEE, ACM) stay one word; letter-spaced text (ACM headings) is matched letter by letter next to matched neighbours.
+- **The repeated rebuild (investigated).** The `.log` does not say whether SyncTeX was written (TeX prints "SyncTeX written on …" to the terminal after the log is closed), the `.fls` recorder file does not list the SyncTeX file, and latexmk 4.76 passes `-synctex=1` even to a custom `$pdflatex` without `%O`. The reliable signal is TeX itself: the probe now writes `\the\synctex` to the log. A build is run again only when SyncTeX was on and its file is missing or older than the PDF; when SyncTeX is off (`\synctex=0`, an engine command that drops the option), TejTeX does not rebuild and reports that there is no SyncTeX data.
+- **Bug found by the corpus (Phase 3):** a `\thanks` note in `\author` or `\title` was written into the Word file as "[None]". Title-block notes are now numbered with LaTeX's symbols (*, †, ‡, …) without shifting the body's footnote numbers.
+- **Bug found by the corpus:** IEEE author blocks (`\IEEEauthorblockN`, `\IEEEauthorblockA`) were dropped from the Word file, because Pandoc ignores unknown commands. They are now defined for Pandoc with `\providecommand` just before `\begin{document}` (in the text given to Pandoc, not in the user's file), so names and affiliations are kept and a document's own definitions win. This exposed a crash: Word's document properties hold at most 255 characters, and a longer author list stopped the DOCX step. The properties now hold only the names, cut at 255.
+- **Columns (ACM, REVTeX).** acmart lets punctuation hang into the gutter (`microtype` protrusion); such a line counted as crossing the gutter, which interleaved the two columns' lines on the page. A line now crosses only if it reaches the middle half of the gutter. REVTeX's balanced last page is reported by LaTeX with one column; a page reported with one column in a two-column document is read in two when no line crosses the gutter and the right-hand lines start at the second column.
+- **Boxes never cover another element's text.** Line boxes of an element are joined only if the joined box covers no glyph of an element outside its own subtree. A paragraph after a run-in heading (REVTeX's `\paragraph`) gets one box for the rest of its first line and one for its other lines.
+- **Authors side by side.** In IEEE's title block the three names share one line, above the three affiliations; the middle name was left unattributed. A part of an element that was not matched is now also searched for near the element's other parts.
+- **Stray matches.** Two-word matches far from the rest of their element (a bibliography entry's "and M." found in another entry) are dropped, and a last-resort search for an unmatched part must find at least three of its words (ACM: "Addison-Wesley, 1986" of one entry had taken "Addison-Wesley" of the next). The words stay unattributed rather than misattributed.
+- **Source lines.** A SyncTeX line that does not contain the element's words is not reported. For `\title` and `\author` (typeset at `\maketitle`) the source files are searched for the line, or the few adjacent lines, that contain them ("typed at main.tex:5, typeset at main.tex:9"); table cells of `tabularx`, which SyncTeX places at `\end{tabularx}`, get the row they are typed on when exactly one line of the table holds their text; a heading the class generates ("References") gets no source line and medium confidence.
+
+**Tests.** 137 new tests.
+
+- `tests/test_pdfmap.py` (124). A marker document (`tests/data/map/main.tex`: two columns, title with `\thanks`, abstract, heading, a paragraph over several lines, inline mathematics, citation, reference, footnote, numbered equation with a fraction, `align` with two numbers, booktabs table, figure with image, figure with TikZ, list, theorem, verbatim, a paragraph that continues in the second column, `thebibliography`) built with **pdfLaTeX, XeLaTeX and LuaLaTeX**. For every one of 26 marker words the glyphs are located independently in the PDF and must lie inside exactly one element of the right kind, whose source lines (from SyncTeX) contain the marker's line. Further checks: all 24 element kinds found; every element mapped with high confidence except the TikZ picture (partial, "outer box only") and its figure, and the "References" heading that the class generates (mapped, medium, no source line); each equation number's box contains "(1)", "(2)", "(3)" and its equation's box; equation 1 contains its fraction and not the `align` rows; the image box equals the PDF image frame; the TikZ box is the picture (1 cm + line width) and contains its drawn rectangle; the table box contains caption, cells and at least three rules; the four cells do not overlap; the long paragraph has two boxes, one each side of the measured gutter; the footnote mark sits after its word and the footnote text over 100 pt lower; reading order heading < paragraphs < equations (1) < (2) < (3) < the long paragraph. Also: without SyncTeX (confidence never high, text elements still mapped), damaged SyncTeX (no error, more than 80% mapped), a failing mapper (warning, build succeeds, no map file), an unwritable map path (exit 3), `\synctex=0` (second build does not run LaTeX: log unchanged), a deleted SyncTeX file (rebuilt once, then not again), letter-spaced small-caps headings (mapped), five display equations of different kinds in a row across a page break (all mapped with their five numbers), a run-in heading and its paragraph (no overlapping boxes), stray two-word matches dropped; title and author report the line where they are typed (an author over three lines reports the range); `tabularx` cells report their row's line; three IEEE authors set side by side are each mapped whole (needs IEEEtran, so it runs on Windows only; it fails on the code before the fix).
+- `tests/test_papers.py` (13, now with the map): for every corpus paper that can be built: valid statuses, boxes exactly for mapped and partial elements, TikZ never `mapped`, at least 75% of the body text attributed, no overlapping boxes between unrelated mapped text elements; for the papers in the repository at least 90% of the elements mapped (TikZ pictures and their figures excluded).
+- `tests/test_pdftext.py` (+7: accents, scripts and marks past the gutter, punctuation hanging into the gutter, a last page reported with one column, a one-column page that stays one column), `tests/test_build.py` (+2), `tests/test_integration.py` (+3: the `\thanks` bug, IEEE author blocks, a document's own author-block macros; the first two fail on the old code), `tests/test_backend.py` (+1, the 255-character properties; fails on the old code).
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 571 passed, 8 skipped (corpus papers and the IEEE author test, whose packages or classes are not installed there) |
+| Windows 11 laptop (Python 3.14, TeX Live 2026) | 578 passed, 1 skipped (symlinks), 23 min. All twelve corpus papers, all three engines and the IEEE author test run here |
+
+**Validation on the corpus.** `scripts/corpus_check.py --write` (Windows, all twelve papers) and `scripts/map_check.py --overlay` (every element drawn on the rendered pages, checked by eye for the marker document, `math-article`, `twocol-tables`, `tikz-figures`, pages 1 and 4 of the REVTeX sample, and after the last changes the IEEE conference page, page 3 of the ACM sample and the balanced last page of the REVTeX sample; the reports and overlays of all twelve papers are in `review/6.3.3/` next to the repository, not committed). Figures from [corpus/STATUS.md](../corpus/STATUS.md):
+
+| Paper | Class, engine | Elements | Mapped | Partial | Missing | High confidence | Text differs | Body text attributed |
+|---|---|---|---|---|---|---|---|---|
+| math-article | article, pdfLaTeX | 56 | 100.0% | 0 | 0 | 100.0% | 0 | 100.0% |
+| twocol-tables | article, pdfLaTeX | 105 | 92.4% | 4 | 4 | 89.5% | 1 | 96.5% |
+| tikz-figures | article, pdfLaTeX | 25 | 68.0% | 8 | 0 | 100.0% | 2 | 100.0% |
+| report-structure | report, pdfLaTeX | 79 | 98.7% | 1 | 0 | 97.5% | 2 | 99.6% |
+| custom-packages | article, pdfLaTeX | 48 | 89.6% | 3 | 2 | 79.2% | 8 | 96.1% |
+| xelatex-unicode | article, XeLaTeX | 14 | 100.0% | 0 | 0 | 100.0% | 0 | 100.0% |
+| lualatex-twocol | article, LuaLaTeX | 51 | 100.0% | 0 | 0 | 100.0% | 0 | 100.0% |
+| ieee-conference | IEEEtran, pdfLaTeX | 21 | 100.0% | 0 | 0 | 95.2% | 4 | 100.0% |
+| ieee-journal | IEEEtran, pdfLaTeX | 39 | 82.1% | 4 | 3 | 74.4% | 6 | 96.9% |
+| elsevier-article | elsarticle, pdfLaTeX | 43 | 83.7% | 6 | 1 | 81.4% | 1 | 93.3% |
+| aps-revtex | revtex4-2, pdfLaTeX | 397 | 82.1% | 30 | 41 | 72.5% | 72 | 91.2% |
+| acm-sigconf | acmart, pdfLaTeX | 312 | 82.7% | 24 | 30 | 74.7% | 45 | 89.2% |
+
+Reading the table:
+
+- **All twelve:** build with `tejtex build --map`; every PDF is pixel-identical to the plain `latexmk` PDF; no source file changes; SyncTeX complete; 89–100% of the body text belongs to an element.
+- **Own papers:** 89.6–100% mapped. The partial ones are the TikZ pictures and the figures that contain them (outer box only, by design), and in `twocol-tables` a `table*` with `tabularx` that Pandoc does not parse (the document model itself is wrong; the map reports what it finds of it as partial). `custom-packages`: `algorithm`, `listings` and `siunitx` content is partly missing from the document model.
+- **Publisher samples:** IEEE conference 100% (its author blocks were missing from the DOCX before this stage; now converted and mapped), IEEE journal 82%, Elsevier 84%, REVTeX 82%, ACM 83%. What is not mapped is mostly content that is not in the document model at all (REVTeX affiliations and `\email`, ACM affiliations, CCS concepts and `\Description`, Elsevier graphical abstract and highlights: listed as "PDF text not attributed"), unsupported constructs that print nothing at their place (`\markboth`, `\IEEEPARstart`), and cells of tables Pandoc reads wrongly.
+- **High confidence** is lower than mapped where the source line is not known for certain: a heading the class generates ("References", "Bibliography"), bibliography entries that BibTeX writes into the `.bbl` file, a table-cell value that occurs on two rows, a `\multirow` cell. These are mapped with medium confidence and no source line rather than a wrong one.
+- **Text differs** counts conversion differences, not position errors: REVTeX/IEEE section numbers (I., II.), subfigure references (2b), author-year citations, bibliography entries formatted differently from BibTeX's style, equation numbers that differ (REVTeX `subequations`). Phase 7 has to resolve these.
+- The `text` column of STATUS.md is measured with the `pdftotext` of TeX Live: the one that comes with Git for Windows cannot decode the XeLaTeX and LuaLaTeX fonts (it returns U+FFFD), which had shown those two papers at 95%.
+
+**Known limits.** Listed in [elements.md](elements.md): TikZ pictures are mapped as outer boxes only; elements missing from the document model cannot be mapped; several inline elements with neither text nor punctuation between them share one place; equations in a row across a page break need SyncTeX; the map is only made when `--map` is given (Phase 7 will make it part of every build).
+
+**Phase 6.3 validation criteria.** Met for what the document model contains: every element kind of the requirement (headings, paragraphs, equations, equation numbers, tables, cells, figures, captions, footnotes, citations, references) is located individually and checked against the rendered PDF on three engines; two-column layouts including REVTeX and ACM are read in the right order; elements in several places (paragraphs across columns and pages, footnotes, tables with rules, equations with numbers) have one box per place; every element has page, boxes, reading order, kind and source lines; uncertain positions are `partial` or `missing`, never `mapped`; TikZ has its outer box only; missing or damaged SyncTeX never breaks a build. Not met, and not claimed: elements that the document model does not contain.
 
 ## Benchmark corpus
 
@@ -222,6 +287,6 @@ What the first run showed:
 
 - All twelve papers build with `tejtex build`; every PDF is pixel-identical to the plain `latexmk` PDF; no source file changes; the layout is measured; SyncTeX data is complete.
 - The REVTeX sample crashed the DOCX step (the abstract bug above). Fixed.
-- The REVTeX sample is reported with one column although it is set in two: the class builds the columns itself and LaTeX's two-column switch stays off. Its text lines are therefore not split into columns yet. This must be solved in 6.3.3. (acmart also reports one column at `\begin{document}`, but its pages are reported with two, which is what the line reader uses.)
+- The REVTeX sample is reported with one column although it is set in two: the class builds the columns itself and LaTeX's two-column switch stays off. Its text lines are therefore not split into columns yet. This must be solved in 6.3.3. (acmart also reports one column at `\begin{document}`, but its pages are reported with two, which is what the line reader uses.) Solved in 6.3.3: columns are measured on every page.
 - Placeholders still in the Word output: 27 in the ACM sample, 23 in the REVTeX sample, 0 to 4 in the others. These are the constructs later phases have to convert.
 - On Linux five of the seven repository papers build (the other two need packages that are not installed there); the samples need the publisher classes.

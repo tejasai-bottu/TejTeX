@@ -69,3 +69,44 @@ def test_abstract_with_lists_notes_and_links(real_pandoc, tmp_path):
         assert part in joined, part
     assert joined.index("Abstract note.") < joined.index("Body note.")
     assert joined.index("Intro text.[1]") < joined.index("Text.[2]")
+
+
+def test_notes_in_the_title_block_use_symbols(real_pandoc, tmp_path):
+    src = tmp_path / "main.tex"
+    src.write_text(
+        "\\documentclass{article}\n\\title{T\\thanks{Title note.}}\n\\author{A\\thanks{First author note.} \\and B\\thanks{Second author note.}}\n"
+        "\\begin{document}\n\\maketitle\n\\section{Body}\nText.\\footnote{Body note.}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert main(["compile", str(src), "-q"]) == Exit.OK
+    joined = "\n".join(shown(src.with_suffix(".docx").read_bytes()))
+    assert "None" not in joined
+    for part in ("Title note.", "First author note.", "Second author note.", "Body note."):
+        assert part in joined, part
+    assert "Text.[1]" in joined
+    assert "T[*]" in joined and "A[\u2020]" in joined and "B[\u2021]" in joined
+
+
+def test_ieee_author_blocks_keep_names_and_affiliations(real_pandoc, tmp_path):
+    src = tmp_path / "main.tex"
+    src.write_text(
+        "\\documentclass[conference]{IEEEtran}\n\\begin{document}\n\\title{T}\n"
+        "\\author{\\IEEEauthorblockN{Ann Lee}\n\\IEEEauthorblockA{First School\\\\Some City}\n\\and\n"
+        "\\IEEEauthorblockN{Bo Chen}\n\\IEEEauthorblockA{Second Lab}}\n\\maketitle\nText.\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert main(["compile", str(src), "-q"]) == Exit.OK
+    joined = "\n".join(shown(src.with_suffix(".docx").read_bytes()))
+    for part in ("Ann Lee", "First School", "Some City", "Bo Chen", "Second Lab"):
+        assert part in joined, part
+
+
+def test_own_author_block_macros_win(real_pandoc, tmp_path):
+    src = tmp_path / "main.tex"
+    src.write_text(
+        "\\documentclass{article}\n\\newcommand{\\IEEEauthorblockN}[1]{Name: #1}\n\\begin{document}\n\\title{T}\n"
+        "\\author{\\IEEEauthorblockN{Ann Lee}}\n\\maketitle\nText.\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert main(["compile", str(src), "-q"]) == Exit.OK
+    assert "Name: Ann Lee" in "\n".join(shown(src.with_suffix(".docx").read_bytes()))

@@ -31,6 +31,21 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - Fixed: a list, footnote, image or link inside `abstract` stopped the DOCX step with an internal error (found by the REVTeX sample of the corpus).
 - `scripts/sync_check.py` checks the mapping on real documents and draws it.
 
+### 6.3.3 Element map
+- `tejtex.pdfmap`: locates every element of the document model in the PDF by combining the PDF's glyphs and vector graphics, the text of the model and SyncTeX; status (mapped, partial, missing, empty), confidence (high, medium, low), whether the PDF text matches the model, source lines, boxes per page and column, reading order ([docs/elements.md](docs/elements.md)).
+- `tejtex build --map FILE` writes the map as JSON or as a Markdown report. A failure to make the map is a warning; the build still succeeds.
+- Columns of every page are measured (`\columnwidth` and `\columnsep` at shipout), so REVTeX's two-column pages are read as two columns.
+- Scripts and accents join their line before the page is split into columns; small-caps and letter-spaced words are read as one word.
+- Punctuation hanging into the gutter (`microtype` protrusion in acmart) no longer makes a line "wide"; such lines had interleaved the two columns. A page reported with one column in a two-column document (REVTeX's balanced last page) is read in two when its glyphs show the gutter.
+- Parts of an element that were not matched are also searched for near the element's other parts, so IEEE authors set side by side are mapped whole; two-word matches far from the rest of their element are dropped instead of misattributed.
+- An element's boxes never cover another element's text: a paragraph after a run-in heading gets a box for the rest of its first line and one for its other lines.
+- Source lines: text typed in one place and typeset in another (`\title`, `\author` at `\maketitle`) gets the line where it is typed; `tabularx` cells get the row they are typed on; a class-generated heading gets no source line and medium confidence instead of a wrong one.
+- No more full LaTeX rebuild on every run when SyncTeX is switched off: the probe records `\synctex`, and only a missing file of a SyncTeX-enabled build is rebuilt.
+- Fixed: a `\thanks` note in the title block was written into the DOCX as "[None]"; title-block notes now get LaTeX's symbols (*, †, ‡ …) and do not shift the numbers of the body's footnotes.
+- Fixed: IEEE author blocks (`\IEEEauthorblockN`, `\IEEEauthorblockA`) were dropped from the DOCX; names and affiliations are now kept (a document's own definitions of these commands win).
+- Fixed: a title or author list longer than 255 characters stopped the DOCX step with an internal error (Word's document properties allow 255); the properties now hold the authors' names only, cut at 255 characters.
+- `scripts/map_check.py` draws the map on the rendered pages; `scripts/corpus_check.py` reports mapping figures for every corpus paper.
+
 ### Benchmark corpus
 - `corpus/`: seven papers written for TejTeX (equations, two columns, tables, TikZ and pgfplots, report structure, custom packages, XeLaTeX, LuaLaTeX) and five publisher-class samples read from the TeX distribution (IEEEtran conference and journal, elsarticle, REVTeX, acmart).
 - `scripts/corpus_check.py` measures every paper; `corpus/STATUS.md` holds the result; `tests/test_papers.py` checks the invariants.

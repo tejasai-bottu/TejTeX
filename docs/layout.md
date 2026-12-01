@@ -65,3 +65,7 @@ Limits:
 - LuaLaTeX tags mathematics with the last line of the file, so `maths()` gives correct positions but no usable source line under LuaLaTeX.
 - An image has no record of its own; only the line box that contains it is known. Its exact frame will be read from the PDF.
 - A missing, stale (older than the PDF), damaged or cut-off file never stops a build. `read` returns what it could read (complete pages only) and says so in `why`.
+
+## Elements
+
+The element map built on the text lines, the vector graphics of the PDF and SyncTeX is described in [elements.md](elements.md).

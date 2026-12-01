@@ -18,6 +18,8 @@ from tejtex.layout import read
 ROOT = Path(__file__).resolve().parent.parent / "corpus"
 WORD = re.compile(r"[A-Za-z]{6,}")
 MODES = {"pdflatex": "-pdf", "xelatex": "-pdfxe", "lualatex": "-pdflua"}
+TEX = shutil.which("pdflatex")
+TOTEXT = (TEX and shutil.which("pdftotext", path=str(Path(TEX).parent))) or "pdftotext"
 
 
 def kpse(name):
@@ -67,7 +69,8 @@ def measure(p):
         tex = b / src.name
         before = hashes(b)
         start = time.time()
-        code = main(["build", str(tex), "--engine", p["engine"], "-q"])
+        mp = Path(t) / "map.json"
+        code = main(["build", str(tex), "--engine", p["engine"], "-q", "--map", str(mp)])
         row["seconds"] = round(time.time() - start, 1)
         if code != 0:
             row["status"] = f"build failed (exit {code})"
@@ -85,7 +88,7 @@ def measure(p):
         row["layout"] = lay.measured
         body = [x for pg in pages for x in pg if x.region == "body"]
         mine = squeeze("".join(x.text for pg in pages for x in pg)).replace("�", "")
-        ref = squeeze(subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], capture_output=True).stdout.decode("utf-8", "replace"))
+        ref = squeeze(subprocess.run([TOTEXT, "-raw", "-enc", "UTF-8", str(pdf), "-"], capture_output=True).stdout.decode("utf-8", "replace"))
         same = sum((Counter(mine) & Counter(ref)).values())
         row["text"] = f"{100 * same / max(len(mine), 1):.1f}%"
         row["lines"] = len(body)
@@ -111,13 +114,26 @@ def measure(p):
                 exact += n in hits
                 near += bool(hits) and n not in hits
         row["words on their source line"] = f"{exact}+{near}/{total}"
+        if mp.is_file():
+            m = json.loads(mp.read_text(encoding="utf-8"))
+            es = [e for e in m["elements"] if e["status"] != "empty"]
+            c = Counter(e["status"] for e in es)
+            row["elements"] = len(es)
+            row["mapped"] = f"{100 * c['mapped'] / max(len(es), 1):.1f}%"
+            row["partial"] = c["partial"]
+            row["missing"] = c["missing"]
+            row["high confidence"] = f"{100 * sum(e['confidence'] == 'high' for e in es) / max(len(es), 1):.1f}%"
+            row["text differs"] = sum(e["same"] == "no" for e in es)
+            row["text attributed"] = f"{100 * m['claimed'] / max(m['glyphs'], 1):.1f}%"
+        else:
+            row["elements"] = "map failed"
         with zipfile.ZipFile(tex.with_suffix(".docx")) as z:
             xml = z.read("word/document.xml").decode("utf-8")
         row["docx placeholders"] = xml.count("[TejTeX:") + xml.count("[image:")
     return row
 
 
-COLS = ["name", "class", "engine", "status", "pages", "columns", "sources unchanged", "pdf same as plain latexmk", "layout", "text", "synctex", "lines on a SyncTeX box", "words on their source line", "docx placeholders", "seconds"]
+COLS = ["name", "class", "engine", "status", "pages", "columns", "sources unchanged", "pdf same as plain latexmk", "layout", "text", "synctex", "lines on a SyncTeX box", "words on their source line", "elements", "mapped", "partial", "missing", "high confidence", "text differs", "text attributed", "docx placeholders", "seconds"]
 
 
 def table(rows):

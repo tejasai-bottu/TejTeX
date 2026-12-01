@@ -21,6 +21,8 @@ class Page:
     height: float = 0.0
     label: str = ""
     columns: int = 1
+    column_width: float = 0.0
+    column_sep: float = 0.0
 
 
 @dataclass
@@ -58,6 +60,7 @@ class Layout:
     stretch: float = 1.0
     par_indent: float = 0.0
     par_skip: float = 0.0
+    synctex: int = -1
     pages: list = field(default_factory=list)
     raw: dict = field(default_factory=dict)
 
@@ -109,6 +112,23 @@ def sizes(pdf):
     return out
 
 
+def columns(cols, cw, cs, tw):
+    if cols == 2:
+        return 2
+    if tw and 0 < cw < 0.6 * tw and abs(2 * cw + cs - tw) < 2:
+        return 2
+    return 1
+
+
+def gutter(cols, cw, cs, tw):
+    if cols != 2:
+        return cw, cs
+    if not 0 < cw < 0.6 * tw:
+        cs = cs or 10.0
+        cw = (tw - cs) / 2
+    return cw, cs
+
+
 def engine(text):
     head = text[:200]
     for name, e in ENGINES:
@@ -125,14 +145,17 @@ def read(text, pdf):
         lay.cls = m[1]
     recs = records(text)
     raw = {k: v for k, v in recs if k != "page"}
-    shipped = [v.partition(",") for k, v in recs if k == "page"]
+    shipped = [v.split(",", 3) for k, v in recs if k == "page"]
     boxes = sizes(pdf)
     for i, (w, h) in enumerate(boxes):
         lay.pages.append(Page(i + 1, w, h))
     if len(shipped) == len(boxes):
-        for p, (cols, _, label) in zip(lay.pages, shipped):
-            p.columns = int(number(cols, 1))
-            p.label = label.strip()
+        for p, rec in zip(lay.pages, shipped):
+            p.columns = int(number(rec[0], 1))
+            p.label = rec[-1].strip()
+            if len(rec) == 4:
+                p.column_width = bp(rec[1])
+                p.column_sep = bp(rec[2])
     elif shipped:
         log.warning("the LaTeX log lists %d pages but the PDF has %d; page labels are not set", len(shipped), len(boxes))
     if boxes:
@@ -158,9 +181,15 @@ def read(text, pdf):
     lay.top = round(lay.head_top + lay.head_height + lay.head_sep, 3)
     lay.bottom = round(lay.height - lay.top - lay.text_height, 3)
     lay.foot_skip = bp(raw["footskip"])
-    lay.columns = 2 if raw["twocolumn"] == "1" else 1
     lay.column_width = bp(raw["columnwidth"])
     lay.column_sep = bp(raw["columnsep"])
+    lay.columns = columns(2 if raw["twocolumn"] == "1" else 1, lay.column_width, lay.column_sep, lay.text_width)
+    lay.synctex = int(number(raw.get("synctex", ""), -1))
+    for p in lay.pages:
+        if not p.column_width:
+            p.column_width, p.column_sep = lay.column_width, lay.column_sep
+        p.columns = columns(p.columns, p.column_width, p.column_sep, lay.text_width)
+        p.column_width, p.column_sep = gutter(p.columns, round(p.column_width, 3), round(p.column_sep, 3), lay.text_width)
     lay.column_rule = bp(raw["columnseprule"])
     lay.font = raw["fontname"]
     lay.family = raw["family"]

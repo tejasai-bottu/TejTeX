@@ -2,7 +2,7 @@
 
 TejTeX compiles LaTeX source into two outputs: the PDF your LaTeX build already produces, and a Word (DOCX) document that looks as close as possible to that PDF while keeping as much content as possible native and editable. Elements that cannot be reproduced natively are placed as high-quality images at their original positions; whole pages are never turned into images. Your LaTeX source and workflow stay unchanged. See [ADR 0004](docs/decisions/0004-fidelity-goal.md) and the [roadmap](docs/roadmap.md).
 
-**Status: Phase 6.1 (unified PDF + DOCX build) and 6.2 (measured page layout) are complete; 6.3 (element positions) is in progress ([docs/phase6-test-report.md](docs/phase6-test-report.md)).** Phase 5 (Advanced document semantics): Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
+**Status: Phase 6.1 (unified PDF + DOCX build) and 6.2 (measured page layout) and 6.3 (element positions) are complete ([docs/phase6-test-report.md](docs/phase6-test-report.md)).** Phase 5 (Advanced document semantics): Numbers and references are Word fields that update when content is inserted or moved; see [docs/phase5-test-report.md](docs/phase5-test-report.md). Phase 4 (Core DOCX backend, Milestone 1): [docs/phase4-test-report.md](docs/phase4-test-report.md).
 
 What a compiled document contains:
 
@@ -48,11 +48,12 @@ pip install -e ".[dev]"
 tejtex build main.tex                        # writes main.pdf and main.docx
 tejtex build main.tex --engine xelatex       # when your editor, not the source, chooses the engine
 tejtex build main.tex --layout layout.json   # also save the measured page layout
+tejtex build main.tex --map map.md           # report where every element of the document is in the PDF
 ```
 
 The build runs in the folder of the main file and never changes your source files. The engine comes from `--engine`, then a `% !TEX program = xelatex` (or `lualatex`, `pdflatex`) comment in the first 20 lines, then your `latexmkrc` (in the project folder, your home folder or `~/.config/latexmk`); without any of these it is pdflatex. A failed LaTeX build stops with exit code 5 and shows the first errors from the log; no `.docx` is written. If the `.docx` step fails, the PDF from your build stays. `--latexmk` sets the latexmk executable and `--latex-timeout` the time limit (default 600 s, exit code 6). It needs a TeX distribution with latexmk (TeX Live or MiKTeX).
 
-During the build TejTeX measures the page layout of your PDF: page size, margins, columns, header and footer positions, the body font, its size and line spacing, and the printed number of every page ([docs/layout.md](docs/layout.md)). It does this with a small probe that latexmk loads before your document class; the probe only writes to the `.log` file and the PDF stays identical. The layout is not used for the Word document yet (Phase 7).
+During the build TejTeX measures the page layout of your PDF: page size, margins, columns, header and footer positions, the body font, its size and line spacing, and the printed number of every page ([docs/layout.md](docs/layout.md)). It does this with a small probe that latexmk loads before your document class; the probe only writes to the `.log` file and the PDF stays identical. The layout is not used for the Word document yet (Phase 7). With `--map`, TejTeX also locates every element of the document in the PDF (headings, paragraphs, equations and their numbers, tables and their cells, figures, captions, footnotes, citations, references, TikZ pictures) and says how certain each position is ([docs/elements.md](docs/elements.md)); `--map map.json` writes the same as data.
 
 ```
 tejtex --version

@@ -32,6 +32,7 @@ def parser():
     b.add_argument("--latexmk", default=Config.latexmk, help="latexmk executable (default: %(default)s)")
     b.add_argument("--engine", choices=["pdflatex", "xelatex", "lualatex"], help="TeX engine (default: the %% !TEX program comment, then latexmkrc, then pdflatex)")
     b.add_argument("--layout", help="write the measured page layout to this JSON file")
+    b.add_argument("--map", help="write the element map: where each element of the document is in the PDF (.json, or a Markdown report for any other name)")
     b.add_argument("--latex-timeout", type=positive, default=Config.latex_timeout, help="LaTeX build time limit in seconds (default: %(default)s)")
     return p
 
@@ -75,7 +76,7 @@ def main(argv=None):
         cfg.engine = args.engine
     try:
         if args.cmd == "build":
-            pdf, out, lay = build(args.src, args.output, cfg)
+            pdf, out, lay = build(args.src, args.output, cfg, args.map)
             if args.layout:
                 try:
                     Path(args.layout).write_text(json.dumps(asdict(lay), indent=2) + "\n", encoding="utf-8")

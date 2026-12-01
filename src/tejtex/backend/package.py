@@ -39,8 +39,8 @@ def new(title="", authors=""):
         elif rel.reltype == RT.EXTENDED_PROPERTIES:
             rel.target_part._blob = APP
     cp = d.core_properties
-    cp.title = title
-    cp.author = authors
+    cp.title = title[:255]
+    cp.author = authors[:255]
     cp.comments = ""
     cp.last_modified_by = ""
     el = cp._element

@@ -56,6 +56,15 @@ def test_package_is_clean():
     assert "<Application>TejTeX</Application>" in z.read("docProps/app.xml").decode()
 
 
+def test_long_title_block_fits_the_document_properties():
+    who = [[TextRun("Ann Lee"), nodes.Break(), TextRun("A school with a long name " * 20)], [TextRun("Bob " * 80)]]
+    meta = Meta(title=[TextRun("Long title " * 40)], authors=who)
+    z = zipfile.ZipFile(io.BytesIO(backend.render(doc("x", meta=meta))))
+    core = z.read("docProps/core.xml").decode()
+    assert "<dc:creator>Ann Lee; Bob Bob" in core and "school" not in core
+    assert len(core.split("<dc:title>")[1].split("</dc:title>")[0]) == 255
+
+
 def test_settings_have_no_template_leftovers():
     data = backend.render(make([Paragraph("BodyText", [TextRun("x")])]))
     x = zipfile.ZipFile(io.BytesIO(data)).read("word/settings.xml").decode()

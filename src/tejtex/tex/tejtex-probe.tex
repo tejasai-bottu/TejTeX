@@ -22,7 +22,8 @@
 \tejtex@w{encoding}{\f@encoding}\tejtex@w{size}{\f@size pt}%
 \tejtex@w{stretch}{\baselinestretch}%
 \tejtex@w{options}{\ifx\@classoptionslist\relax\else\@classoptionslist\fi}%
+\tejtex@w{synctex}{\ifdefined\synctex\the\synctex\else0\fi}%
 }%
-\AddToHook{shipout/before}{\tejtex@w{page}{\if@twocolumn2\else1\fi,\thepage}}%
+\AddToHook{shipout/before}{\tejtex@w{page}{\if@twocolumn2\else1\fi,\the\columnwidth,\the\columnsep,\thepage}}%
 \catcode`\@=\tejtexat
 \fi

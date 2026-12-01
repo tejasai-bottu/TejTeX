@@ -24,6 +24,10 @@ def paths(src, out):
 
 
 def compile_file(src, out, cfg):
+    return compile_doc(src, out, cfg)[0]
+
+
+def compile_doc(src, out, cfg):
     src, out = paths(src, out)
     ast, rep, s = frontend.read(src, cfg)
     doc = ir.build(ast, rep, s, cfg)
@@ -36,4 +40,4 @@ def compile_file(src, out, cfg):
         backend.write(doc, out)
     except OSError as e:
         raise TejtexError(f"cannot write {out}: {e.strerror or e}", Exit.FILE)
-    return out
+    return out, doc

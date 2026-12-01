@@ -94,6 +94,18 @@ def test_script_goes_to_the_line_it_touches(tmp_path):
     assert [x.text for x in got] == ["a", "E = mc2", "b"]
 
 
+def test_accent_row_joins_the_line_under_it(tmp_path):
+    s = at(72, 700, "In matrix form of S,") + at(150.5, 702.5, "^") + at(72, 688, "next")
+    got = lines(tmp_path, s)
+    assert [x.text for x in got] == ["In matrix form of S^,", "next"]
+
+
+def test_same_size_row_that_does_not_touch_stays(tmp_path):
+    s = at(72, 700, "x = y") + at(150, 703, "a") + at(72, 688, "next")
+    got = lines(tmp_path, s)
+    assert [x.text for x in got] == ["a", "x = y", "next"]
+
+
 def test_small_line_far_away_stays(tmp_path):
     got = lines(tmp_path, at(72, 700, "big", 14) + at(72, 688, "small", 8))
     assert [x.text for x in got] == ["big", "small"]
@@ -163,11 +175,50 @@ def test_wide_line_splits_the_page_into_bands(tmp_path):
     assert [x.column for x in got] == [1, 2, 0, 1, 2]
 
 
+def test_mark_past_the_gutter_joins_its_wide_line(tmp_path):
+    s = at(250, 650, "A Centered Author Name", 12) + at(380, 654, "*", 7) + at(72, 600, "left") + at(311, 600, "right")
+    got = lines(tmp_path, s, two())
+    assert [(x.column, x.text) for x in got] == [(0, "A Centered Author Name*"), (1, "left"), (2, "right")]
+    assert got[0].size == 12.0
+
+
+def test_punctuation_hanging_into_the_gutter_keeps_the_columns(tmp_path):
+    s = at(72, 600, "left text") + at(300, 600, ".") + at(311, 605, "right") + at(72, 590, "more") + at(311, 595, "second")
+    got = lines(tmp_path, s, two())
+    assert [(x.column, x.text) for x in got] == [(1, "left text ."), (1, "more"), (2, "right"), (2, "second")]
+
+
+def test_heading_and_other_column_on_one_baseline_keep_their_sizes(tmp_path):
+    s = at(72, 600, "1 One", 14) + at(311, 600, "text in the second column", 10)
+    got = lines(tmp_path, s, two())
+    assert [(x.column, x.text, x.size) for x in got] == [(1, "1 One", 14.0), (2, "text in the second column", 10.0)]
+
+
 def test_one_column_page_in_a_two_column_document(tmp_path):
     lay = two()
     lay.pages = [Page(1, 612, 792, "1", 1)]
     got = lines(tmp_path, at(72, 600, "left") + at(311, 600, "right"), lay)
     assert [(x.column, x.text) for x in got] == [(0, "left right")]
+
+
+def test_last_page_reported_with_one_column_is_read_in_two(tmp_path):
+    lay = two()
+    lay.pages = [Page(1, 612, 792, "1", 2, 229, 10), Page(2, 612, 792, "2", 1, 468, 10)]
+    first = at(72, 600, "a") + at(311, 600, "b")
+    left = "".join(at(72, 600 - 12 * k, f"left {k}") for k in range(6))
+    right = "".join(at(311 + (12 if k == 2 else 0), 603 - 12 * k, f"right {k}") for k in range(6))
+    got = pdftext.read(pdf(tmp_path / "a.pdf", [first, left + right]), lay)[1]
+    assert [x.column for x in got] == [1] * 6 + [2] * 6
+    assert got[6].text == "right 0"
+
+
+def test_one_column_page_with_wide_lines_stays_one_column(tmp_path):
+    lay = two()
+    lay.pages = [Page(1, 612, 792, "1", 2, 229, 10), Page(2, 612, 792, "2", 1, 468, 10)]
+    text = "".join(at(72, 600 - 12 * k, "a long line of text that runs across the whole page width here") for k in range(8))
+    text += "".join(at(311, 400 - 12 * k, f"short {k}") for k in range(3))
+    got = pdftext.read(pdf(tmp_path / "a.pdf", [at(72, 600, "a"), text]), lay)[1]
+    assert {x.column for x in got} == {0}
 
 
 def test_even_page_margins(tmp_path):

@@ -44,7 +44,7 @@ jobs:
 
       - name: Install the LaTeX packages of the tests and the corpus
         shell: pwsh
-        run: tlmgr install pgf pgfplots mathtools multirow caption fancyhdr siunitx listings algorithms algorithmicx enumitem cleveref tex-gyre tex-gyre-math
+        run: tlmgr install pgf pgfplots mathtools multirow caption fancyhdr siunitx listings algorithms algorithmicx enumitem cleveref tex-gyre tex-gyre-math titlesec microtype
 
       - name: Let XeTeX find the TeX fonts by name (Linux)
         if: runner.os == 'Linux'

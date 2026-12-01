@@ -17,6 +17,11 @@ from .styles import ensure
 from .tables import ends_with_table, finish, grid
 
 
+def name(items):
+    k = next((i for i, x in enumerate(items) if isinstance(x, Break)), len(items))
+    return text(items[:k]).strip()
+
+
 def numbered(b):
     return bool(b.number and b.caption and isinstance(b.caption[0], Paragraph))
 
@@ -25,7 +30,7 @@ class Writer:
     def __init__(self, doc):
         self.doc = doc
         m = doc.meta
-        self.d = new(text(m.title), "; ".join(text(a) for a in m.authors))
+        self.d = new(text(m.title), "; ".join(name(a) for a in m.authors))
         self.st = ensure(self.d, doc.ctx.styles)
         self.ids = build(self.d, doc.ctx.numbering)
         link(self.st, doc.ctx.numbering, self.ids)

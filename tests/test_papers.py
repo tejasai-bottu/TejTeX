@@ -1,5 +1,6 @@
 import json
 import shutil
+from collections import Counter
 import subprocess
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def test_paper(p, tmp_path, real_latexmk, real_pandoc, skipper):
     shutil.copytree(src.parent, d)
     tex = d / src.name
     before = {f.name: f.read_bytes() for f in d.iterdir() if f.suffix in KEEP}
-    assert main(["build", str(tex), "--engine", p["engine"], "-q"]) == Exit.OK
+    assert main(["build", str(tex), "--engine", p["engine"], "-q", "--map", str(tmp_path / "map.json")]) == Exit.OK
     assert all((d / k).read_bytes() == v for k, v in before.items())
     pdf = tex.with_suffix(".pdf")
     assert pdf.read_bytes().startswith(b"%PDF")
@@ -75,3 +76,44 @@ def test_paper(p, tmp_path, real_latexmk, real_pandoc, skipper):
             known.setdefault(r.page, []).append(r.y)
     on = sum(any(abs(y - x.y) <= 0.6 for y in known.get(x.page, [])) for x in body)
     assert on >= 0.9 * len(body), (on, len(body))
+
+    m = json.loads((tmp_path / "map.json").read_text(encoding="utf-8"))
+    es = [e for e in m["elements"] if e["status"] != "empty"]
+    assert es and m["synctex"] == "complete"
+    for e in m["elements"]:
+        assert e["status"] in ("mapped", "partial", "missing", "empty")
+        assert bool(e["boxes"]) == (e["status"] in ("mapped", "partial")), e
+        if e["status"] == "mapped":
+            assert e["confidence"] in ("high", "medium") and e["same"] in ("yes", "no", "")
+        if e["kind"] == "tikz":
+            assert e["status"] != "mapped"
+    assert m["claimed"] >= 0.75 * m["glyphs"]
+    if "file" in p:
+        drawn = {e["parent"] for e in es if e["kind"] in ("tikz", "placeholder")}
+        rest = [e for e in es if e["kind"] not in ("tikz", "placeholder") and e["id"] not in drawn]
+        c = Counter(e["status"] for e in rest)
+        assert c["mapped"] >= 0.9 * len(rest), (p["name"], c)
+    text = {"heading", "paragraph", "cell", "caption", "bib-entry", "code"}
+    up = {e["id"]: e["parent"] for e in m["elements"]}
+
+    def family(a, b):
+        x = a
+        while x >= 0:
+            if x == b:
+                return True
+            x = up[x]
+        return False
+
+    leaf = [e for e in m["elements"] if e["kind"] in text and e["status"] == "mapped"]
+    for i, a in enumerate(leaf):
+        for b in leaf[i + 1:]:
+            if family(a["id"], b["id"]) or family(b["id"], a["id"]):
+                continue
+            for x in a["boxes"]:
+                for y in b["boxes"]:
+                    if x["page"] != y["page"]:
+                        continue
+                    w = min(x["x1"], y["x1"]) - max(x["x0"], y["x0"])
+                    h = min(x["y1"], y["y1"]) - max(x["y0"], y["y0"])
+                    small = min((x["x1"] - x["x0"]) * (x["y1"] - x["y0"]), (y["x1"] - y["x0"]) * (y["y1"] - y["y0"]))
+                    assert w <= 0 or h <= 0 or w * h <= 0.2 * small, (p["name"], a["name"], b["name"], x, y)

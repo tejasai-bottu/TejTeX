@@ -335,6 +335,22 @@ def test_missing_synctex_forces_one_run_and_never_fails(doc, latexmk, fake, monk
     assert doc.with_suffix(".docx").is_file()
 
 
+def test_synctex_switched_off_is_not_rebuilt(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "nosync")
+    monkeypatch.setenv("FAKE_PROBE", PROBE + "<tejtex synctex=0/tejtex>\n")
+    for i in range(3):
+        assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
+    assert [("-g" in c["args"]) for c in calls(tmp_path)] == [False, False, False]
+    assert doc.with_suffix(".docx").is_file()
+
+
+def test_synctex_on_but_file_gone_is_rebuilt_once(doc, latexmk, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_LATEX", "nosync")
+    monkeypatch.setenv("FAKE_PROBE", PROBE + "<tejtex synctex=1/tejtex>\n")
+    assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
+    assert [("-g" in c["args"]) for c in calls(tmp_path)] == [False, True]
+
+
 def test_synctex_file_is_kept_next_to_the_pdf(doc, latexmk, fake, tmp_path):
     assert main(["build", str(doc), "--latexmk", latexmk, "--pandoc", fake, "-q"]) == Exit.OK
     assert len(calls(tmp_path)) == 1

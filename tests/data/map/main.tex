@@ -1,0 +1,68 @@
+\documentclass[twocolumn]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,tikz}
+\newtheorem{theorem}{Theorem}
+\title{MKTITLE Mapping Test}
+\author{MKAUTHOR Writer\thanks{MKTHANKS note.}}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+MKABSTRACT text of the abstract for the mapping test.
+\end{abstract}
+\section{MKHEAD Heading}\label{sec:a}
+MKPARA begins a paragraph that is long enough to wrap over several
+lines in a narrow column, so that one element covers several lines.
+
+Value $x^2+y$ MKAFTERMATH and a citation \cite{key} MKAFTERCITE and
+Section~\ref{sec:a} MKAFTERREF and a note MKMARKTEXT\footnote{MKFOOT body.}
+then MKBEFOREEQ
+\begin{equation}\label{eq:a}
+a = b + \frac{c}{d}
+\end{equation}
+MKBETWEEN
+\begin{align}
+x &= y + z \\
+u &= v
+\end{align}
+MKAFTEREQ continues.
+\begin{table}[t]
+\centering
+\caption{MKTABCAP caption}
+\begin{tabular}{lc}
+\toprule
+MKCELLA & MKCELLB \\
+\midrule
+MKCELLC & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]
+\centering
+\includegraphics[width=3cm,height=2cm]{plot}
+\caption{MKFIGCAP caption}
+\end{figure}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\draw (0,0) rectangle (2,1);
+\node at (1,0.5) {MKNODE};
+\end{tikzpicture}
+\caption{MKTIKZCAP caption}
+\end{figure}
+\begin{itemize}
+\item MKITEMONE first item
+\item MKITEMTWO second item
+\end{itemize}
+\begin{theorem}
+MKTHM body of the theorem.
+\end{theorem}
+\begin{verbatim}
+MKCODE verbatim line
+\end{verbatim}
+MKSPLITSTART The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. The quick brown fox jumps over the lazy dog and runs on. MKSPLITEND ends it.
+
+\begin{thebibliography}{9}
+\bibitem{key} MKBIB An entry in the bibliography.
+\end{thebibliography}
+\end{document}

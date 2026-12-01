@@ -5,8 +5,8 @@ import signal
 import subprocess
 from pathlib import Path
 
-from . import layout, synctex
-from .compiler import compile_file, paths
+from . import layout, pdfmap, synctex
+from .compiler import compile_doc, paths
 from .errors import Exit, TejtexError
 
 log = logging.getLogger("tejtex")
@@ -127,10 +127,18 @@ def latex(src, cfg, force):
     return probe
 
 
+def stale(src, pdf):
+    text = read_log(src, pdf)
+    if USED not in text:
+        return True
+    on = dict(layout.records(text)).get("synctex", "1").strip()
+    return on != "0" and synctex.find(pdf) is None
+
+
 def build_pdf(src, cfg):
     probe = latex(src, cfg, False)
     pdf = find_pdf(src)
-    if pdf and probe and (USED not in read_log(src, pdf) or synctex.find(pdf) is None):
+    if pdf and probe and stale(src, pdf):
         latex(src, cfg, True)
         pdf = find_pdf(src)
     if pdf is None:
@@ -138,7 +146,7 @@ def build_pdf(src, cfg):
     return pdf
 
 
-def build(src, out, cfg):
+def build(src, out, cfg, map_out=None):
     src, out = paths(src, out)
     src = src.resolve()
     pdf = build_pdf(src, cfg)
@@ -146,5 +154,23 @@ def build(src, out, cfg):
     lay = layout.read(read_log(src, pdf), pdf)
     if not lay.measured:
         log.warning("the layout could not be measured (it needs LaTeX 2020-10 or newer and latexmk's standard commands)")
-    docx = compile_file(src, out, cfg)
+    docx, doc = compile_doc(src, out, cfg)
+    if map_out:
+        write_map(doc, pdf, lay, src, cfg, Path(map_out))
     return pdf, docx, lay
+
+
+def write_map(doc, pdf, lay, src, cfg, out):
+    root = Path(cfg.root).resolve() if cfg.root else src.parent
+    try:
+        m = pdfmap.make(doc, pdf, lay, src.parent, root)
+    except Exception as e:
+        log.warning("the element map could not be made: %s: %s", type(e).__name__, e)
+        return None
+    text = m.to_json() if out.suffix.lower() == ".json" else pdfmap.report(m, src.name)
+    try:
+        out.write_text(text, encoding="utf-8")
+    except OSError as e:
+        raise TejtexError(f"cannot write {out}: {e.strerror or e}", Exit.FILE)
+    log.info("wrote %s", out)
+    return m

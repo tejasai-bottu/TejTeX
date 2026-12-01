@@ -37,6 +37,7 @@ RASTER = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"GIF8": ".gif", b"BM": "
 CMDS = {"ref": "ref", "eqref": "eqref", "ref+label": "cref", "ref+Label": "Cref", "pageref": "pageref"}
 ROMAN = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
          (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
+SYMBOLS = ["*", "†", "‡", "§", "¶", "‖"]
 
 
 def roman(n):
@@ -203,7 +204,8 @@ class Builder:
         self.sec = [0] * 6
         self.chapters = src is not None and "\\chapter" in src.text
         self.enumitem = src is not None and ENUMITEM.search(src.text) is not None
-        self.notes = self.bibn = 0
+        self.notes = self.bibn = self.marks = 0
+        self.symbols = False
         self.current = None
         self.root = Path(src.root).resolve() if src is not None else None
         self.counts = {}
@@ -279,9 +281,15 @@ class Builder:
         elif t == "Math":
             self.math1(n)
         elif t == "Note":
-            self.notes += 1
-            self.info[id(n)] = str(self.notes)
-            path = path + [("note", str(self.notes), None)]
+            if self.symbols:
+                self.marks += 1
+                k = self.marks - 1
+                mark = SYMBOLS[k % len(SYMBOLS)] * (k // len(SYMBOLS) + 1)
+            else:
+                self.notes += 1
+                mark = str(self.notes)
+            self.info[id(n)] = mark
+            path = path + [("note", mark, None)]
         elif t == "Image":
             self.image1(n)
         elif t == "Cite":
@@ -815,9 +823,25 @@ class Builder:
         return []
 
 
+def parts(v):
+    if not isinstance(v, dict):
+        return []
+    if v.get("t") in ("MetaInlines", "MetaBlocks"):
+        return v["c"]
+    if v.get("t") == "MetaList":
+        return [x for y in v["c"] for x in parts(y)]
+    return []
+
+
 def build(ast, rep, src, cfg):
     b = Builder(rep, src, cfg)
-    ab = ast.get("meta", {}).get("abstract", {})
+    m = ast.get("meta", {})
+    b.symbols = True
+    for k in ("title", "author", "date"):
+        for n in parts(m.get(k)):
+            b.visit(n, 1, [])
+    b.symbols = False
+    ab = m.get("abstract", {})
     if ab.get("t") == "MetaBlocks":
         for n in ab["c"]:
             b.visit(n, 1, [])

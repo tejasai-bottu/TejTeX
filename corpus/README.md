@@ -45,17 +45,18 @@ For each paper the script builds a copy with `tejtex build` and another with pla
 | pdf same as plain latexmk | every page renders to the same pixels as the plain build |
 | columns | the column counts LaTeX reported for the pages (see the known limit below) |
 | layout | the page layout was measured |
-| text | share of the characters TejTeX reads from the PDF that `pdftotext` also reads |
+| text | share of the characters TejTeX reads from the PDF that `pdftotext` also reads (the `pdftotext` next to `pdflatex` is used: Git for Windows ships a Poppler build that cannot decode the XeLaTeX and LuaLaTeX fonts and returns U+FFFD) |
 | synctex | SyncTeX data read completely |
 | lines on a SyncTeX box | share of the PDF's body text lines that sit on a line box known to SyncTeX |
 | words on their source line | of the words that occur once in the source and once in the PDF: found at the place SyncTeX gives for their source line + found for a neighbouring line / all |
+| elements | elements of the document model (empty table cells not counted) |
+| mapped, partial, missing | share of elements whose position is known, count of elements located only in part, count not located ([docs/elements.md](../docs/elements.md)) |
+| high confidence | share of elements whose position is confirmed by two independent sources |
+| text differs | elements whose PDF text differs from the document model (numbering styles, author-year citations, bibliography formatting) |
+| text attributed | share of the PDF's body text that belongs to some element |
 | docx placeholders | constructs the Word output still replaces by a placeholder |
 
 The tests in `tests/test_papers.py` check the invariants (build, unchanged sources, measured layout, readable text, complete SyncTeX data) for every paper that can be built on the machine.
-
-## Known limit shown by the corpus
-
-REVTeX sets its two columns with its own page-building code, so LaTeX's two-column switch stays off and TejTeX reports one column for the REVTeX sample. The lines of such pages are not yet split into columns. Stage 6.3.3 has to take the columns from the page itself.
 
 ## Planned additions
 

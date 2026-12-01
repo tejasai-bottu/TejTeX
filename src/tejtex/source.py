@@ -10,6 +10,7 @@ ARG = re.compile(r"\s*\{([^{}]*)\}")
 OPTARG = re.compile(r"\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 VERB = {"verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment"}
+SHIM = "\\providecommand{\\IEEEauthorblockN}[1]{#1}\\providecommand{\\IEEEauthorblockA}[1]{\\\\ #1}\n"
 
 
 def check(root, name):
@@ -112,7 +113,10 @@ class Source:
                     i = n if k < 0 else k
                     continue
                 if a and a[1] == "document" and self.body is None:
-                    self.body = self.size + i - start
+                    self.add(text[start:i], rel, start)
+                    self.add(SHIM, None, 0)
+                    start = i
+                    self.body = self.size
             if name in ("bibliography", "addbibresource", "bibliographystyle", "nocite"):
                 a = OPTARG.match(text, j)
                 if a:
