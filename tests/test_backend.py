@@ -8,7 +8,7 @@ from pathlib import Path
 import docx
 import pytest
 
-from helpers import make, shown
+from helpers import make, notes, refs, shown
 from tejtex import backend
 from tejtex.backend import writer
 from tejtex.errors import Exit, TejtexError
@@ -76,7 +76,9 @@ def test_settings_have_no_template_leftovers():
 def test_meta_and_footnotes_are_not_dropped():
     meta = Meta(title=[TextRun("T")], authors=[[TextRun("A")]], date=[TextRun("2026")], abstract=[Paragraph("Abstract", [TextRun("Abs.")])])
     d = make([Paragraph("BodyText", [TextRun("x"), Footnote("1", [Paragraph("FootnoteText", [TextRun("Note.")])]), Image("f.png")])], meta)
-    assert texts(backend.render(d)) == ["T", "A", "2026", "Abs.", "x[1][image: f.png]", "[1] Note."]
+    data = backend.render(d)
+    assert texts(data) == ["T", "A", "2026", "Abs.", "x[image: f.png]"]
+    assert notes(data) == [("1", "auto", "Note.")] and refs(data) == [("1", "auto", "x[image: f.png]")]
 
 
 def test_every_ir_node_type_is_routed():

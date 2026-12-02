@@ -16,9 +16,8 @@ backend.write(doc, out)           # render, then write the file
 ```
 
 - Every model node type is routed (`writer.BLOCKS`, `writer.INLINES`; `ListItem`, `Row`, `Cell`, `BibEntry`, `Meta` and `Document` are handled by their parents). A test fails if a node type is added to the model without a route. A node of an unknown type is an internal error (exit code 1).
-- A node type with a native handler is written as Word structures. Two node types still go through the **text fallback**, so no content is lost:
-  - `Rule` (a horizontal rule) has no text and writes nothing;
-  - the footnote marker (`Footnote` inline) is written as `[1]`. The footnote's own text follows at the end of the document as `[1] text` paragraphs in the `footnote text` style, and labels inside it become bookmarks there. Native Word footnotes (`footnotes.xml`) are a later phase.
+- A node type with a native handler is written as Word structures. `Rule` (a horizontal rule) has no text and writes nothing.
+- A `Footnote` inline is a native Word footnote (Phase 7.5): a `w:footnoteReference` in the text and a `w:footnote` in `word/footnotes.xml` whose paragraphs are in the `footnote text` style; numbered notes use Word's automatic number, symbol and letter marks are custom marks, labels inside a note become bookmarks there ([layout.md](layout.md#footnotes-running-heads-and-page-numbers)).
 - Mathematics stays TeX source text until a later phase (OMML). Display equations carry their numbers as fields, so references to them work (below).
 - Every package is checked before it is written (below). A package that fails is an internal error, and no file is written.
 
@@ -158,7 +157,7 @@ Links are never nested: a reference inside the text of another link is written a
 - **Theorems.** `Theorem 1 (Title).` starts the first paragraph of the body, with the name, number and final full stop in bold, as LaTeX's default theorem style prints it. The body's italics come from the model. Since Phase 5 the number is a field.
 - **Bibliography.** One paragraph per entry in the `Bibliography` style (hanging indent): `[1] Author. Title. Year.` Since Phase 5 the number is a field, and entries can come from `.bib` files (see [ir.md](ir.md)). The entry text is static; titles are italic where the style puts them in italics, and a URL is an external link.
 - **Code blocks.** One paragraph in the `Source Code` style; line breaks are kept.
-- **Footnotes.** At the end of the document, see the contract above.
+- **Footnotes.** Native Word footnotes at the foot of the page, see the contract above.
 
 ## Dynamic numbering and fields (Phase 5)
 

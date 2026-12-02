@@ -5,7 +5,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-from . import geometry, layout, pdfmap, synctex, typeset
+from . import furniture, geometry, layout, pdfmap, synctex, typeset
 from .compiler import paths, read_doc, write_doc
 from .errors import Exit, TejtexError
 
@@ -159,6 +159,12 @@ def build(src, out, cfg, map_out=None):
     if map_out or lay.measured:
         m = make_map(doc, pdf, lay, src, cfg, bool(map_out))
     geo = geometry.make(lay, m)
+    if geo:
+        geo.furniture = furniture.make(lay, m)
+        if geo.furniture and geo.furniture.header is not None:
+            geo.header = max(geo.furniture.header, 0)
+        if geo.furniture and geo.furniture.footer is not None:
+            geo.footer = max(geo.furniture.footer, 0)
     write_doc(doc, out, geo, typeset.make(lay, m, geo))
     if map_out and m is not None:
         write_map(m, src, Path(map_out))

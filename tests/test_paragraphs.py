@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import W, labels, make, paras, part, style
+from helpers import W, labels, make, notes, paras, part, style
 from tejtex import backend, frontend, ir
 from tejtex.backend.check import check
 from tejtex.config import Config
@@ -77,8 +77,8 @@ def test_inline_types_without_native_handler_keep_their_text():
         CrossReference("a", "ref", "2.1"), Citation(["k"], "[1]"), Math("x^2"),
         Footnote("1", [Paragraph("FootnoteText", [TextRun("note")])]), Image("f.png"),
     ]))
-    assert [t for t, _ in paras(data)[0][1]] == ["2.1", "[1]", "x^2", "[1]", "[image: f.png]"]
-    assert "".join(t for t, _ in paras(data)[-1][1]) == "[1] note"
+    assert [t for t, _ in paras(data)[0][1]] == ["2.1", "[1]", "x^2", "", "[image: f.png]"]
+    assert notes(data) == [("1", "auto", "note")]
 
 
 def test_title_block():

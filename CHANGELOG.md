@@ -39,6 +39,14 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - The abstract label is written whenever the PDF prints one, also when the title is not on page 1 (Elsevier); abstracts get their measured first-line indent; the first body paragraph gets its measured space only when it is the paragraph that was measured.
 - Word on 12 papers against 7.4.1: ACM 45.5 → 44.0%, REVTeX 48.9 → 48.6%, Elsevier 98.0 → 97.4%, IEEE journal 52.4 → 54.3% (in place 3.4 → 13.8%); text accounted for in the four publisher papers up by 1.7–5.7 points except the IEEE journal (drop-cap paragraph not located, E06). GAPS: A01, A02, A15, B01, B02 closed; A03, A04, A05 partly.
 
+### 7.5 Footnotes, running heads and page numbers
+- Footnotes are native Word footnotes at the foot of the page (F02): auto-numbered body notes, custom symbol marks for title and author notes, notes in tables, links and bookmarks inside notes; the package check covers the footnotes part.
+- Marks as the class prints them: IEEEtran `\thanks` notes have no mark (an invisible custom mark; an empty one makes Word's PDF export fail); REVTeX notes in a table are lettered a, b, … and restart for each table (A07, numbering).
+- The *Footnote Text* style starts the first line where the PDF's mark starts and puts the note's text on a tab stop where the PDF's text starts; unmarked notes get the PDF's first-line indent.
+- Headers and footers from the PDF's page furniture (`tejtex.furniture`): running heads, page numbers as `PAGE` fields, left/centre/right pieces on tab stops (the *Header* and *Footer* styles' own tab stops are cleared), different first page and odd/even pages, header and footer distances from the PDF's baselines, roman page numbers (A14).
+- `scripts/fidelity_check.py`: Word lines above and below the text block are page furniture, as in the PDF (they were matched to body elements before); new column *running heads and page numbers in place*; a stale PDF from an earlier render is deleted before rendering.
+- Word on 12 papers against 7.4: visual difference 63.6 → 62.1% (IEEE journal 54.3 → 42.3%, REVTeX 48.6 → 45.0%, ACM 44.0 → 41.4%), elements in place 11.2 → 13.6%; footnotes at the foot of the right page in twocol-tables (4/4), aps-revtex (9/10) and acm-sigconf (1/1); every running head and page number of the PDF in place in Word where the DOCX has the PDF's pages. GAPS: A14 and F02 closed, A07 numbering; new A19, B05, F03–F05.
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build

@@ -94,7 +94,7 @@ def test_every_kind_of_label_is_a_bookmark_in_the_right_place():
     assert got["bib_alpha"] == ("Bibliography", "[1] A. Author. First. 2020.")
     assert got["it_two"] == ("Compact", "Second")
     assert got["it_nested"] == ("Compact", "Nested")
-    assert got["fn_one"] == ("FootnoteText", "[1] A note.")
+    assert got["fn_one"] == ("FootnoteText", " A note.")
     m = marks(data)
     assert [m[k] for k in ["eq_first", "eq_second", "fig_later", "thm_main", "lem_aux", "bib_beta"]] == ["2.1", "2.2", "2.1", "2.1", "2.2", "2"]
     assert len(marks(data)) == 15

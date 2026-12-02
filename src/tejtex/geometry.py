@@ -18,6 +18,7 @@ class Geometry:
     column: float = 0.0
     gap: float = 0.0
     lead: int = 0
+    furniture: object = None
 
 
 def make(lay, m=None):

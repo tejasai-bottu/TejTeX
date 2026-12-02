@@ -117,3 +117,22 @@ def test_against_a_baseline_paper_by_paper():
     new = {"name": "x", "pages": 2, "pages docx": 2, **{k: 40.0 for k in fc.MAIN}}
     t = fc.against([new, {"name": "y"}], [old])
     assert "| x | 2/3 → 2/2 | 50.0 → 40.0% |" in t and "| mean | | 50.0 → 40.0% |" in t and "| y |" not in t
+
+
+def test_word_heads_and_feet_leave_the_body_and_are_compared():
+    def g(t, x, w=5):
+        return SimpleNamespace(text=t, x0=x, x1=x + w, size=10)
+
+    def ln(page, y, *gs, region="body"):
+        return SimpleNamespace(page=page, y=y, region=region, glyphs=list(gs), spans=[])
+
+    lay = SimpleNamespace(top=72, text_height=600)
+    word = [ln(1, 60, g("J", 72), g("1", 530)), ln(1, 300, g("x", 72)), ln(1, 700, g("1", 303)), ln(2, 60, g("2", 400))]
+    fc.furnish([word[:3], word[3:]], lay)
+    assert [x.region for x in word] == ["head", "body", "foot", "head"]
+    tex = [ln(1, 61, g("J", 73), g("1", 540), region="head"), ln(1, 701, g("1", 303), region="foot"), ln(2, 60, g("2", 530), region="head")]
+    r = fc.furnished(SimpleNamespace(lines=tex), SimpleNamespace(lines=word))
+    assert r["furniture"] == 4 and r["furniture in place"] == 50.0
+    right = [ln(3, 60, g("Head", 380, 160), region="head")]
+    r = fc.furnished(SimpleNamespace(lines=right), SimpleNamespace(lines=[ln(3, 61, g("Head", 375, 165), region="head")]))
+    assert r["furniture in place"] == 100.0

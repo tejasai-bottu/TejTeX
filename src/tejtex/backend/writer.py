@@ -1,5 +1,8 @@
+from docx.opc.constants import CONTENT_TYPE as CT
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
-from docx.oxml import OxmlElement
+from docx.opc.packuri import PackURI
+from docx.opc.part import XmlPart
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Pt, Twips
 
@@ -16,6 +19,16 @@ from .package import clean, new, save
 from .page import last, setup, split
 from .styles import ensure, fit
 from .tables import ends_with_table, finish, grid
+
+
+NOTES = (
+    '<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+    '<w:r><w:separator/></w:r></w:p></w:footnote>'
+    '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+    '<w:r><w:continuationSeparator/></w:r></w:p></w:footnote></w:footnotes>'
+)
 
 
 def name(items):
@@ -41,6 +54,10 @@ class Writer:
         lab = ts.front.get("label") if ts else None
         if lab and not lab[1]:
             doc.ctx.styles.use("AbstractTitle")
+        self.fns = []
+        if any(isinstance(n, Footnote) for n in walk(doc)):
+            doc.ctx.styles.use("FootnoteReference")
+            doc.ctx.styles.use("FootnoteText")
         self.detail = bool(ts and "AuthorDetail" in ts.looks and doc.meta.authors)
         if self.detail:
             doc.ctx.styles.use("AuthorDetail")
@@ -99,6 +116,14 @@ class Writer:
                 r.font.bold, r.font.italic = b.bold, b.italic
             elif kind == "mark":
                 self.end(p, self.start(p, a))
+            elif kind == "fnmark" and a.number:
+                r = p.add_run()
+                r.style = self.st["FootnoteReference"]
+                if a.number.isdigit():
+                    r._r.append(OxmlElement("w:footnoteRef"))
+                else:
+                    r.text = a.number
+                p.add_run("\t" if self.st["FootnoteText"].paragraph_format.tab_stops else " ")
         if self.indent and not any(k in ("num", "term") for k, _, _ in todo):
             f.left_indent = Twips(self.indent)
         if s:
@@ -490,13 +515,45 @@ class Writer:
             split(self.d)
         return n
 
+    def footnote(self, p, x):
+        self.fns.append(x)
+        r = p.add_run()
+        r.style = self.st["FootnoteReference"]
+        ref = OxmlElement("w:footnoteReference")
+        if not x.number.isdigit():
+            ref.set(qn("w:customMarkFollows"), "1")
+        ref.set(qn("w:id"), str(len(self.fns)))
+        r._r.append(ref)
+        if not x.number.isdigit():
+            t = OxmlElement("w:t")
+            t.text = x.number or "\u200b"
+            r._r.append(t)
+
     def notes(self):
-        for n in walk(self.doc):
-            if isinstance(n, Footnote):
-                self.pending.append(("lead", f"[{n.number}] ", None))
-                for b in n.blocks:
-                    self.block(b)
-                self.flush()
+        if not self.fns:
+            return
+        root = parse_xml(NOTES)
+        body = self.d.element.body
+        for k, x in enumerate(self.fns, 1):
+            old = set(body)
+            self.pending.append(("fnmark", x, None))
+            for b in x.blocks:
+                self.block(b)
+            self.flush("FootnoteText")
+            fn = OxmlElement("w:footnote")
+            fn.set(qn("w:id"), str(k))
+            for el in [e for e in body if e not in old and e.tag != qn("w:sectPr")]:
+                fn.append(el)
+            root.append(fn)
+        part = XmlPart(PackURI("/word/footnotes.xml"), CT.WML_FOOTNOTES, root, self.d.part.package)
+        rels = self.d.part.rels
+        for el in root.iter():
+            for key in (qn("r:id"), qn("r:embed")):
+                rid = el.get(key)
+                if rid and rid in rels and rid not in part.rels:
+                    rel = rels[rid]
+                    part.rels.add_relationship(rel.reltype, rel.target_ref if rel.is_external else rel.target_part, rid, rel.is_external)
+        self.d.part.relate_to(part, RT.FOOTNOTES)
 
     def run(self):
         self.meta()
@@ -525,7 +582,7 @@ BLOCKS = {
 }
 INLINES = {
     TextRun: Writer.textrun, Break: Writer.brk, Placeholder: Writer.placeholder, Math: Writer.math, Citation: Writer.cite,
-    CrossReference: Writer.xref, Hyperlink: Writer.hyperlink, Image: Writer.image, Footnote: None, Anchor: Writer.anchor,
+    CrossReference: Writer.xref, Hyperlink: Writer.hyperlink, Image: Writer.image, Footnote: Writer.footnote, Anchor: Writer.anchor,
 }
 PARTS = {Document, Meta, ListItem, Row, Cell, BibEntry, Seq}
 

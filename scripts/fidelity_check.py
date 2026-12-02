@@ -11,7 +11,7 @@ from statistics import median
 
 from PIL import Image, ImageChops, ImageFilter
 
-from tejtex import build, pdfmap, pdftext, synctex
+from tejtex import build, furniture, pdfmap, pdftext, synctex
 from tejtex.config import Config
 
 ROOT = Path(__file__).resolve().parent.parent / "corpus"
@@ -24,6 +24,7 @@ MATH = {"math", "equation"}
 BLOCKS = {"paragraph", "heading", "caption", "bib-entry", "code"}
 TITLE = {"title", "author", "date"}
 FLOATS = {"figure", "table"}
+OWN_PAGE = True
 MAIN = ["visual difference", "same size", "same lines", "left aligned", "same page", "in place"]
 
 
@@ -37,13 +38,14 @@ def source(p):
 
 def render(docx, out, how):
     out.mkdir(parents=True, exist_ok=True)
+    pdf = out / (docx.stem + ".pdf")
+    pdf.unlink(missing_ok=True)
     if how == "word":
         r = subprocess.run(["cscript", "//nologo", str(HERE / "word_pdf.vbs"), str(out), str(docx)], capture_output=True, text=True, timeout=600)
         if r.returncode == 2:
             raise SystemExit("Word attached to an instance that was already running; close nothing, try again later")
     else:
         subprocess.run([shutil.which("soffice") or "soffice", "--headless", "--convert-to", "pdf", "--outdir", str(out), str(docx)], capture_output=True, timeout=600)
-    pdf = out / (docx.stem + ".pdf")
     if not pdf.is_file():
         raise RuntimeError(f"{how} did not render {docx.name}")
     return pdf
@@ -177,6 +179,33 @@ def regions(a, b):
     return out
 
 
+def furnish(pages, lay):
+    for ln in (x for p in pages for x in p):
+        if ln.y < lay.top:
+            ln.region = "head"
+        elif ln.y > lay.top + lay.text_height + pdftext.EDGE:
+            ln.region = "foot"
+
+
+def heads(lines):
+    out = []
+    for ln in lines:
+        if ln.region in ("head", "foot"):
+            for ss in furniture.pieces(ln):
+                out.append((ln.page, "".join(s.text for s in ss).replace(" ", ""), ss[0].x0, ss[-1].x1, ln.y))
+    return out
+
+
+def near(a, b):
+    return abs(a[2] - b[2]) <= NEAR or abs(a[3] - b[3]) <= NEAR or abs(a[2] + a[3] - b[2] - b[3]) <= 2 * NEAR
+
+
+def furnished(a, b):
+    xs, ys = heads(a.lines), heads(b.lines)
+    fine = sum(any(x[:2] == y[:2] and near(x, y) and abs(x[4] - y[4]) <= NEAR for y in ys) for x in xs)
+    return {"furniture": len(xs), "furniture in place": 100 * fine / len(xs) if xs else None}
+
+
 def check(p, how, out, work):
     src = source(p)
     d = Path(work) / p["name"]
@@ -191,6 +220,8 @@ def check(p, how, out, work):
     wpdf = render(docx, Path(work) / (p["name"] + "-" + how), how)
     wl = dataclasses.replace(lay, measured=False)
     wlines, wshapes = pdftext.read_all(wpdf, wl)
+    if OWN_PAGE:
+        furnish(wlines, lay)
     b = pdfmap.Mapper(doc, wlines, wshapes, synctex.read(wpdf, Path(work) / "none"), wl, d)
     b.run()
     pics = Path(work) / (p["name"] + "-pages")
@@ -209,7 +240,7 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **looks(a, b), **regions(a, b), **editable(a, docx),
+        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **editable(a, docx),
     }
 
 
@@ -226,12 +257,13 @@ def num(x, unit=""):
 
 
 def parts(rows):
-    head = ["paper", "title top (Word − PDF)", "title height PDF/Word", "body dy", "floats in place", "footnotes at foot"]
+    head = ["paper", "title top (Word − PDF)", "title height PDF/Word", "body dy", "floats in place", "footnotes at foot", "running heads and page numbers in place"]
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         fl = f"{num(r['floats in place'], '%')} of {r['floats']}" if r["floats"] else "–"
         ft = f"{num(r['footnotes at foot'], '%')} of {r['footnotes']}" if r["footnotes"] else "–"
-        out.append(f"| {r['name']} | {num(r['title top'], ' pt')} | {num(r['title height'])}/{num(r['title height docx'])} pt | {num(r['body dy'], ' pt')} | {fl} | {ft} |")
+        fu = f"{num(r['furniture in place'], '%')} of {r['furniture']}" if r.get("furniture") else "–"
+        out.append(f"| {r['name']} | {num(r['title top'], ' pt')} | {num(r['title height'])}/{num(r['title height docx'])} pt | {num(r['body dy'], ' pt')} | {fl} | {ft} | {fu} |")
     return "\n".join(out)
 
 
@@ -253,6 +285,7 @@ def against(rows, base):
 
 
 def main():
+    global OWN_PAGE
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*")
     ap.add_argument("--renderer", choices=["word", "libreoffice"], default="word" if sys.platform == "win32" else "libreoffice")
@@ -266,6 +299,7 @@ def main():
     args = ap.parse_args()
     if args.template:
         build.geometry.make = lambda *a: None
+        OWN_PAGE = False
     if args.template or args.plain:
         build.typeset.make = lambda *a: None
     if args.cm:

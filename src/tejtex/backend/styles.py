@@ -115,6 +115,8 @@ def fit(st, ts):
             pf.left_indent = Pt(lk.left)
         if lk.right is not None:
             pf.right_indent = Pt(lk.right)
+        if lk.tab:
+            pf.tab_stops.add_tab_stop(Pt(lk.tab))
         if lk.leading:
             pf.line_spacing = Pt(lk.leading)
             pf.line_spacing_rule = WD_LINE_SPACING.AT_LEAST

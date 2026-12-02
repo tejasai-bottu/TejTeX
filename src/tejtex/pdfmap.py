@@ -1424,7 +1424,9 @@ def make(doc, pdf, lay, folder, root):
     sync = synctex.read(pdf, folder)
     m = Mapper(doc, lines, shapes, sync, lay, root)
     m.run()
-    return m.result()
+    out = m.result()
+    out.lines = m.lines
+    return out
 
 
 def pages_of(e):

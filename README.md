@@ -16,7 +16,7 @@ What a compiled document contains:
 - **Bibliography.** `thebibliography`, or `.bib` files with `\bibliography` or biblatex's `\addbibresource`, in the order and format of the BibTeX style; every cited key is checked.
 - **Unsupported content.** TikZ, vector images and unknown commands become visible placeholders, and each one is reported with its file, line and column.
 
-Mathematics (as TeX text) and footnotes (at the end of the document) are partly supported. [docs/limitations.md](docs/limitations.md) lists what is supported, partial and unsupported.
+Mathematics (as TeX text) is partly supported; footnotes are native Word footnotes. [docs/limitations.md](docs/limitations.md) lists what is supported, partial and unsupported.
 
 The [benchmark corpus](corpus/README.md) is the set of papers every stage is measured on; [corpus/STATUS.md](corpus/STATUS.md) has the current numbers.
 

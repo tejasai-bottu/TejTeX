@@ -1,6 +1,7 @@
 import posixpath
 import re
 import zipfile
+from copy import deepcopy
 from io import BytesIO
 
 from lxml import etree
@@ -209,6 +210,34 @@ def check(data):
             a = num.find(W + "abstractNumId")
             if a is None or a.get(W + "val") not in abstracts:
                 out.append(f"numbering {num.get(W + 'numId')} has no abstract definition")
+    notes = parts.get("footnotes")
+    whole = doc
+    if notes is not None:
+        name = next(t for k, t, _ in rels.values() if k.endswith("/footnotes"))
+        nrels = rels_of(xml, name)
+        for e in notes.iter():
+            for k in ("id", "embed"):
+                v = e.get(R + k)
+                if v is not None and v not in nrels:
+                    out.append(f"{name}: r:{k}={v} has no relationship")
+        for tag in ("pStyle", "rStyle"):
+            for v in ids(notes, tag, "val") - styles:
+                out.append(f"{name}: style {v} is not defined")
+        have = [e.get(W + "id") for e in notes.iter(W + "footnote")]
+        if len(have) != len(set(have)):
+            out.append(f"{name}: footnote ids are not unique")
+        refs = ids(doc, "footnoteReference", "id")
+        for v in sorted(refs - set(have)):
+            out.append(f"{main}: footnote {v} is not defined")
+        for e in notes.iter(W + "footnote"):
+            if e.get(W + "type") is None and e.get(W + "id") not in refs:
+                out.append(f"{name}: footnote {e.get(W + 'id')} is never referenced")
+        whole = etree.Element(W + "all")
+        whole.append(deepcopy(doc))
+        whole.append(deepcopy(notes))
+    elif doc.find(f".//{W}footnoteReference") is not None:
+        out.append(f"{main}: footnote references without a footnotes part")
+    doc = whole
     open_ = set()
     for e in doc.iter(W + "bookmarkStart", W + "bookmarkEnd"):
         i = e.get(W + "id")
@@ -216,7 +245,7 @@ def check(data):
             open_.add(i)
         elif i not in open_:
             out.append(f"{main}: bookmark {i} ends before it starts")
-    out += tables(doc, main)
+    out += tables(xml[main], main)
     starts = {}
     for e in doc.iter(W + "bookmarkStart"):
         i, name = e.get(W + "id"), e.get(W + "name") or ""

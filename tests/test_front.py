@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from tejtex import compiler, front, frontend
 from tejtex.config import Config
-from tejtex.ir.nodes import Heading, Placeholder, text, walk
+from tejtex.ir.nodes import Footnote, Heading, Placeholder, text, walk
 
 
 def rewrite(t):
@@ -178,3 +178,52 @@ def test_acm_front_matter_reaches_the_document_model(tmp_path, real_pandoc):
     assert not [n for n in walk(doc) if isinstance(n, Placeholder)]
     heads = [text(n.inlines) for n in walk(doc) if isinstance(n, Heading)]
     assert heads[:2] == ["CCS Concepts", "Keywords"] and "Acknowledgments" in heads
+
+
+def test_ieee_title_notes_have_no_mark(tmp_path, real_pandoc):
+    src = tmp_path / "main.tex"
+    body = r"""\begin{document}
+\title{T}
+\author{A. Author\thanks{A. Author is with X.}}
+\maketitle
+Text.\footnote{Body note.}
+\end{document}
+"""
+    src.write_text("\\documentclass[journal]{IEEEtran}\n" + body, encoding="utf-8")
+    doc = compiler.read_doc(src, Config(root=str(tmp_path)))
+    assert [n.number for n in walk(doc) if isinstance(n, Footnote)] == ["", "1"]
+    src.write_text("\\documentclass{article}\n" + body, encoding="utf-8")
+    doc = compiler.read_doc(src, Config(root=str(tmp_path)))
+    assert [n.number for n in walk(doc) if isinstance(n, Footnote)] == ["*", "1"]
+
+
+def test_revtex_table_notes_are_lettered_per_table(tmp_path, real_pandoc):
+    src = tmp_path / "main.tex"
+    src.write_text(r"""\documentclass[aps,prl,reprint]{revtex4-2}
+\begin{document}
+Text.\footnote{Body note.}
+\begin{table}
+\caption{One.}
+\begin{tabular}{ll}
+A\footnote{Note a.} & B\footnote{Note b.} \\
+\end{tabular}
+\end{table}
+\begin{table}
+\caption{Two.}
+\begin{tabular}{l}
+C\footnote{Again a.} \\
+\end{tabular}
+\end{table}
+\begin{table}
+\caption{Three.}
+\begin{ruledtabular}
+\begin{tabular}{lcdr}
+\textrm{Left\footnote{Note a.}} & D\footnote{Note b.} & 1.5 & r \\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+More.\footnote{Second body note.}
+\end{document}
+""", encoding="utf-8")
+    doc = compiler.read_doc(src, Config(root=str(tmp_path)))
+    assert [n.number for n in walk(doc) if isinstance(n, Footnote)] == ["1", "a", "b", "a", "a", "b", "2"]

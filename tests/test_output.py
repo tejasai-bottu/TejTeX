@@ -4,6 +4,8 @@ from pathlib import Path
 
 import docx
 import pytest
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
@@ -34,8 +36,14 @@ def test_corpus_output_is_a_valid_package(real_pandoc, name):
 def test_no_content_is_dropped(real_pandoc, name):
     d, data = render(name)
     doc = docx.Document(io.BytesIO(data))
-    out = "\n".join(Paragraph(p, doc).text for p in doc.element.body.iter(qn("w:p")))
+    ps = list(doc.element.body.iter(qn("w:p")))
     xml = doc.element.xml
+    for rel in doc.part.rels.values():
+        if rel.reltype == RT.FOOTNOTES:
+            notes = parse_xml(rel.target_part.blob)
+            ps += list(notes.iter(qn("w:p")))
+            xml += rel.target_part.blob.decode("utf-8")
+    out = "\n".join(Paragraph(p, doc).text for p in ps)
     media = {p.partname for p in doc.part.package.iter_parts()}
     for n in walk(d):
         if isinstance(n, TextRun):

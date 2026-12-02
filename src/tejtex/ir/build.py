@@ -38,6 +38,9 @@ CMDS = {"ref": "ref", "eqref": "eqref", "ref+label": "cref", "ref+Label": "Cref"
 ROMAN = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
          (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
 SYMBOLS = ["*", "†", "‡", "§", "¶", "‖"]
+UNMARKED = re.compile(r"\\documentclass\s*(\[[^\]]*\])?\s*\{IEEEtran\}")
+LETTERED = re.compile(r"\\documentclass\s*(\[[^\]]*\])?\s*\{revtex4[^}]*\}")
+TABULAR = {"table", "table*", "tabular", "tabular*", "ruledtabular", "longtable"}
 
 
 def roman(n):
@@ -206,6 +209,9 @@ class Builder:
         self.enumitem = src is not None and ENUMITEM.search(src.text) is not None
         self.notes = self.bibn = self.marks = 0
         self.symbols = False
+        self.unmarked = src is not None and UNMARKED.search(src.text) is not None
+        self.lettered = src is not None and LETTERED.search(src.text) is not None
+        self.letters = 0
         self.current = None
         self.root = Path(src.root).resolve() if src is not None else None
         self.counts = {}
@@ -273,7 +279,10 @@ class Builder:
             self.figure(n)
         elif t == "Table":
             self.table1(n)
+            path = self.tabular(path)
         elif t == "Div":
+            if TABULAR & set(n["c"][0][1]):
+                path = self.tabular(path)
             if self.div1(n, d, path):
                 return
         elif t == "Span":
@@ -281,7 +290,12 @@ class Builder:
         elif t == "Math":
             self.math1(n)
         elif t == "Note":
-            if self.symbols:
+            if self.symbols and self.unmarked:
+                mark = ""
+            elif self.lettered and any(x[0] == "table" for x in path):
+                self.letters += 1
+                mark = alpha(self.letters)
+            elif self.symbols:
                 self.marks += 1
                 k = self.marks - 1
                 mark = SYMBOLS[k % len(SYMBOLS)] * (k // len(SYMBOLS) + 1)
@@ -363,6 +377,11 @@ class Builder:
             loc = self.at(label) if label else ""
             self.ctx.diags.add("info", "partial", env, "numbering scheme not found; the number is kept as static text", loc)
         return number, None
+
+    def tabular(self, path):
+        if not any(x[0] == "table" for x in path):
+            self.letters = 0
+        return path + [("table", None, None)]
 
     def here(self, path):
         for i in range(len(path) - 1, -1, -1):

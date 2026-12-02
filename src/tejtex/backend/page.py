@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 from docx.enum.section import WD_SECTION_START
-from docx.enum.text import WD_LINE_SPACING
+from docx.enum.text import WD_LINE_SPACING, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
@@ -20,6 +20,81 @@ def setup(d, g):
     s.gutter = 0
     if g.mirror:
         mirror(d.settings.element)
+    if g.furniture:
+        furnish(d, g)
+
+
+def furnish(d, g):
+    f = g.furniture
+    s = d.sections[0]
+    s.different_first_page_header_footer = f.first
+    d.settings.odd_and_even_pages_header_footer = f.even
+    width = g.width - g.left - g.right
+    for region in ("head", "foot"):
+        group = getattr(f, region)
+        if not any(group.values()):
+            continue
+        kinds = [("odd", "header" if region == "head" else "footer")]
+        if f.first:
+            kinds.append(("first", "first_page_" + kinds[0][1]))
+        if f.even:
+            kinds.append(("even", "even_page_" + kinds[0][1]))
+        for key, attr in kinds:
+            box = getattr(s, attr)
+            box.is_linked_to_previous = False
+            lines = group.get(key) or []
+            p = box.paragraphs[0]
+            for i, ln in enumerate(lines):
+                if i:
+                    p = box.add_paragraph()
+                line(p, ln, width)
+    if f.fmt != "decimal":
+        n = OxmlElement("w:pgNumType")
+        n.set(qn("w:fmt"), f.fmt)
+        s._sectPr.find(qn("w:cols")).addprevious(n)
+
+
+def line(p, parts, width):
+    pf = p.paragraph_format
+    pf.space_before = pf.space_after = Pt(0)
+    slots = [[x for x in parts if x.align == a] for a in ("left", "center", "right")]
+    for t in p.style.paragraph_format.tab_stops:
+        pf.tab_stops.add_tab_stop(t.position, WD_TAB_ALIGNMENT.CLEAR)
+    if slots[1]:
+        pf.tab_stops.add_tab_stop(Pt(width / 2), WD_TAB_ALIGNMENT.CENTER)
+    if slots[2]:
+        pf.tab_stops.add_tab_stop(Pt(width), WD_TAB_ALIGNMENT.RIGHT)
+    for i, xs in enumerate(slots):
+        if i and xs:
+            p.add_run("\t")
+        for x in xs:
+            if x.before:
+                look(p.add_run(x.before), x)
+            if x.page:
+                fld = OxmlElement("w:fldSimple")
+                fld.set(qn("w:instr"), " PAGE ")
+                r = OxmlElement("w:r")
+                fld.append(r)
+                p._p.append(fld)
+                t = OxmlElement("w:t")
+                t.text = "1"
+                rpr = OxmlElement("w:rPr")
+                r.append(rpr)
+                r.append(t)
+                size = OxmlElement("w:sz")
+                size.set(qn("w:val"), str(int(x.size * 2)))
+                fonts = OxmlElement("w:rFonts")
+                for k in ("ascii", "hAnsi", "cs"):
+                    fonts.set(qn("w:" + k), x.font)
+                rpr.append(fonts)
+                rpr.append(size)
+            if x.after:
+                look(p.add_run(x.after), x)
+
+
+def look(r, x):
+    r.font.name = x.font
+    r.font.size = Pt(x.size)
 
 
 def mirror(st):

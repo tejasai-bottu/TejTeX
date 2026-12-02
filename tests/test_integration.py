@@ -2,7 +2,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from helpers import shown
+from helpers import notes, refs, shown
 from tejtex.cli import main
 from tejtex.errors import Exit
 
@@ -63,12 +63,12 @@ def test_abstract_with_lists_notes_and_links(real_pandoc, tmp_path):
         encoding="utf-8",
     )
     assert main(["compile", str(src), "-q"]) == Exit.OK
-    text = shown(src.with_suffix(".docx").read_bytes())
-    joined = "\n".join(text)
-    for part in ("Usage", "First entry.", "Second entry.", "One", "Two", "Bullet", "the site", "Abstract note.", "Body note.", "Later"):
+    data = src.with_suffix(".docx").read_bytes()
+    joined = "\n".join(shown(data))
+    for part in ("Usage", "First entry.", "Second entry.", "One", "Two", "Bullet", "the site", "Later"):
         assert part in joined, part
-    assert joined.index("Abstract note.") < joined.index("Body note.")
-    assert joined.index("Intro text.[1]") < joined.index("Text.[2]")
+    assert notes(data) == [("1", "auto", "Abstract note."), ("2", "auto", "Body note.")]
+    assert [(i, m, t[:11]) for i, m, t in refs(data)] == [("1", "auto", "Intro text."), ("2", "auto", "Text.")]
 
 
 def test_notes_in_the_title_block_use_symbols(real_pandoc, tmp_path):
@@ -79,12 +79,11 @@ def test_notes_in_the_title_block_use_symbols(real_pandoc, tmp_path):
         encoding="utf-8",
     )
     assert main(["compile", str(src), "-q"]) == Exit.OK
-    joined = "\n".join(shown(src.with_suffix(".docx").read_bytes()))
-    assert "None" not in joined
-    for part in ("Title note.", "First author note.", "Second author note.", "Body note."):
-        assert part in joined, part
-    assert "Text.[1]" in joined
-    assert "T[*]" in joined and "A[\u2020]" in joined and "B[\u2021]" in joined
+    data = src.with_suffix(".docx").read_bytes()
+    assert "None" not in "\n".join(shown(data))
+    assert notes(data) == [("1", "*", "Title note."), ("2", "\u2020", "First author note."), ("3", "\u2021", "Second author note."),
+                           ("4", "auto", "Body note.")]
+    assert [(m, t) for i, m, t in refs(data)] == [("*", "T*"), ("\u2020", "A\u2020"), ("\u2021", "B\u2021"), ("auto", "Text.")]
 
 
 def test_ieee_author_blocks_keep_names_and_affiliations(real_pandoc, tmp_path):

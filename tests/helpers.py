@@ -50,6 +50,35 @@ def part(data, name="word/document.xml"):
     return etree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read(name))
 
 
+def whole(data):
+    out = etree.Element("all")
+    out.append(part(data))
+    if "word/footnotes.xml" in zipfile.ZipFile(io.BytesIO(data)).namelist():
+        out.append(part(data, "word/footnotes.xml"))
+    return out
+
+
+def notes(data):
+    out = []
+    for f in part(data, "word/footnotes.xml").iter(W + "footnote"):
+        if f.get(W + "type"):
+            continue
+        r = f.find(f".//{W}r")
+        mark = "auto" if r.find(W + "footnoteRef") is not None else "".join(t.text or "" for t in r.iter(W + "t"))
+        text = "".join(t.text or "" for t in f.iter(W + "t"))
+        out.append((f.get(W + "id"), mark, text[len(mark):].strip() if mark != "auto" else text.strip()))
+    return out
+
+
+def refs(data):
+    out = []
+    for p in part(data).iter(W + "p"):
+        for r in p.iter(W + "footnoteReference"):
+            mark = "".join(t.text or "" for t in r.getparent().iter(W + "t")) if r.get(W + "customMarkFollows") == "1" else "auto"
+            out.append((r.get(W + "id"), mark, words(p)))
+    return out
+
+
 def paras(data):
     out = []
     for p in part(data).iter(W + "p"):
@@ -167,7 +196,7 @@ def marks(data):
     out = {}
     names = {}
     live = {}
-    for e in part(data).iter():
+    for e in whole(data).iter():
         if e.tag == W + "bookmarkStart":
             names[e.get(W + "id")] = e.get(W + "name")
             live[e.get(W + "id")] = ""
@@ -191,7 +220,7 @@ def words(p):
 
 
 def home(data, name):
-    for p in part(data).iter(W + "p"):
+    for p in whole(data).iter(W + "p"):
         for e in p.iter(W + "bookmarkStart"):
             if e.get(W + "name") == name:
                 st = p.find(f"{W}pPr/{W}pStyle")
@@ -201,7 +230,7 @@ def home(data, name):
 
 def links(data):
     out = []
-    for h in part(data).iter(W + "hyperlink"):
+    for h in whole(data).iter(W + "hyperlink"):
         rid = h.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
         out.append((h.get(W + "anchor") or rid, "".join(t.text or "" for t in h.iter(W + "t"))))
     return out
@@ -211,7 +240,7 @@ def fields(data):
     out = []
     code = None
     result = None
-    for e in part(data).iter(W + "fldChar", W + "instrText", W + "t"):
+    for e in whole(data).iter(W + "fldChar", W + "instrText", W + "t"):
         if e.tag == W + "fldChar":
             kind = e.get(W + "fldCharType")
             if kind == "begin":

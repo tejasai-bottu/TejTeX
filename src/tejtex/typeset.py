@@ -39,6 +39,7 @@ class Look:
     leading: float = None
     left: float = None
     right: float = None
+    tab: float = None
 
 
 @dataclass
@@ -103,6 +104,8 @@ def make(lay, m=None, geo=None):
                 lk.indent = round(median(firsts), 1)
             elif lk.align != "center":
                 lk.left, lk.right = 0, 0
+        if st == "FootnoteText":
+            notes(lk, es, every, lay, geo)
         looks[st] = lk
     names = Counter((e.first_font, e.first_size) for e in els if e.style == "Author" and e.first_size > 0)
     if names:
@@ -257,6 +260,25 @@ def top(e, every):
 
 def lines(b, size):
     return round((b.y1 - b.y0) / (1.2 * size))
+
+
+def notes(lk, es, every, lay, geo):
+    marks, texts, plain = [], [], []
+    for e in es:
+        f = every.get(e.parent)
+        if e.kind == "paragraph" and e.own and f and f.kind == "footnote":
+            x0 = frame(e.own, lay, geo)[0]
+            if f.own and f.found.strip():
+                marks.append(f.own.x0 - x0)
+                texts.append(e.own.x0 - x0)
+            else:
+                plain.append(e.own.x0 - x0)
+    if marks:
+        a, b = median(marks), median(texts)
+        if a >= 0 and b - a >= 3:
+            lk.indent, lk.tab = round(a, 1), round(b, 1)
+    elif plain and median(plain) >= 0:
+        lk.indent = round(median(plain), 1)
 
 
 def frame(b, lay, geo):

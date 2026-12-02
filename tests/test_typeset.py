@@ -7,7 +7,7 @@ from lxml import etree
 from helpers import make as doc
 from tejtex import backend, typeset
 from tejtex.backend.check import check
-from tejtex.ir.nodes import Heading, Meta, Paragraph, TextRun
+from tejtex.ir.nodes import Footnote, Heading, Meta, Paragraph, TextRun
 from tejtex.layout import Layout
 from tejtex.typeset import Look, Typeset, family, make
 
@@ -297,3 +297,36 @@ def test_abstract_first_line_indent():
     m.elements[0].own = box(1, 115, 200, 512, 209)
     lk = make(lay(), m).looks["Abstract"]
     assert (lk.indent, lk.left, lk.right) == (15, 0, 0)
+
+
+def test_footnote_mark_and_text_starts():
+    m = SimpleNamespace(elements=[
+        el(0, "FootnoteText", "CMR6", 6.0, box(1, 110, 700, 300, 709), "footnote", text="1"),
+        el(1, "FootnoteText", "CMR8", 8.0, box(1, 114.4, 701, 300, 709), parent=0),
+        el(2, "FootnoteText", "CMR6", 6.0, box(1, 100, 711, 512, 729), "footnote", text="2"),
+        el(3, "FootnoteText", "CMR8", 8.0, box(1, 100, 712, 512, 729), parent=2),
+    ])
+    for i, x in ((0, 110), (1, 114.4), (2, 110), (3, 114.4)):
+        m.elements[i].own = box(1, x, m.elements[i].boxes[0].y0, x + 4, m.elements[i].boxes[0].y0 + 8)
+    lk = make(lay(), m).looks["FootnoteText"]
+    assert (lk.indent, lk.tab) == (10, 14.4)
+    m.elements[0].found = m.elements[2].found = ""
+    lk = make(lay(), m).looks["FootnoteText"]
+    assert (lk.indent, lk.tab) == (14.4, None)
+
+
+def test_footnote_text_after_a_tab_when_the_style_has_one():
+    note = Footnote("1", [Paragraph("FootnoteText", [TextRun("A note.")])])
+    blocks = [Paragraph("BodyText", [TextRun("Text"), note])]
+    t = Typeset({"Normal": Look(font="Cambria", size=10.0), "FootnoteText": Look(size=8.0, indent=10, tab=14.4)})
+    data = backend.render(doc(blocks), None, t)
+    assert check(data) == []
+    st = style(part(data, "word/styles.xml"), "FootnoteText")
+    assert st.find(f"{W}pPr/{W}tabs/{W}tab").get(W + "pos") == "288"
+    assert st.find(f"{W}pPr/{W}ind").get(W + "firstLine") == "200"
+    fn = [f for f in part(data, "word/footnotes.xml") if f.get(W + "id") == "1"][0]
+    runs = fn.findall(f".//{W}r")
+    assert runs[0].find(W + "footnoteRef") is not None and runs[1].find(W + "tab") is not None
+    plain = backend.render(doc(blocks))
+    fn = [f for f in part(plain, "word/footnotes.xml") if f.get(W + "id") == "1"][0]
+    assert fn.findall(f".//{W}r")[1].find(f"{W}t").text == " "

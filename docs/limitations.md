@@ -31,7 +31,7 @@ This is the state at the end of Phase 5. Every construct TejTeX cannot convert i
 | Feature | What happens | Planned |
 |---|---|---|
 | Mathematics | Written as its TeX source; display equations carry their numbers `(1)` as fields and bookmarks, so `\eqref` works | Office Math (OMML), a later phase |
-| Footnotes | `[1]` in the text; the footnote text follows at the end of the document | Native Word footnotes, a later phase |
+| Footnotes | Native Word footnotes at the foot of the page since Phase 7.5. REVTeX's reprint style prints body notes in the bibliography and table notes under the table; the DOCX has them at the page foot | [GAPS.md](../corpus/GAPS.md) F03, A07 |
 | Bibliography format | One numeric format close to BibTeX's `plain` for every style; author-year styles (natbib `\citet`, biblatex `authoryear`) are still numeric. The entry text is static, so editing a `.bib` file needs a new compile | Native Word sources were investigated and not adopted ([ADR 0003](decisions/0003-word-citations.md)) |
 | Theorem numbers from packages | An environment whose `\newtheorem` is not in the source (a `.sty` file, thmtools `\declaretheorem`) keeps Pandoc's number as static text, with an `info` diagnostic | — |
 | Numbering within deep levels | Word restarts a sequence only at heading levels 1–3. `\numberwithin` at a deeper level is reported and its numbers run on through the document; a theorem numbered within a deeper level keeps Pandoc's number as static text (`info`) | — |

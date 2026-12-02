@@ -410,3 +410,109 @@ The 7.4 results are kept in [corpus/fidelity/7.4-word.json](../corpus/fidelity/7
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 619 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 626 passed, 1 skipped (symlinks), 21 min (a first run stopped at 45% without an error while the laptop was unattended; the second run completed) |
+| GitHub Actions run 46899701868, commit `96ec99c` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## 7.5 Footnotes, running heads and page numbers
+
+Date: 2 December 2026. Compared with the 7.4 baseline in [corpus/fidelity/7.4-word.json](../corpus/fidelity/7.4-word.json), which is unchanged.
+
+### What was built
+
+- **Native Word footnotes** (`backend/writer.py`): every `\footnote`, `\thanks` and author note is a `w:footnote` in `word/footnotes.xml` (with Word's separator and continuation separator), referenced from the text by `w:footnoteReference`. Body notes use Word's automatic numbering (`w:footnoteRef`), so Word renumbers them when notes are added, deleted or moved; notes the class marks with symbols (∗ † ‡ §) or letters use Word custom marks, with the mark in the same run as the reference (Word cannot export a document where the mark is in a separate run). Notes inside table cells, several notes in one paragraph, and links or bookmarks inside notes work; the note's links get relationships of the footnotes part. The package check (`backend/check.py`) checks the footnotes part: relationships, styles, unique ids, every reference defined and every note referenced, and links/bookmarks across the document and the notes.
+- **Marks as the class prints them** (`ir/build.py`): IEEEtran prints its `\thanks` notes without a mark, so they get an invisible custom mark (a zero-width space; an empty custom mark makes Word's PDF export fail, which was checked); REVTeX letters the notes inside a table a, b, … and restarts for each table, so the DOCX does too.
+- **Footnote layout from the PDF** (`typeset.py`): the *Footnote Text* style starts the first line where the PDF's mark starts and has a tab stop where the PDF's note text starts; the mark is followed by a tab, so the text starts at the PDF's place whatever the mark's width (twocol-tables: 69.2 pt in the PDF, 69.3 pt in Word; aps-revtex: 62.5 pt in both). Unmarked notes get the PDF's first-line indent (IEEE: 7.9 pt).
+- **Running heads and footers** (`tejtex.furniture`, `backend/page.py`): the PDF's head and foot lines (outside the text block) are split into pieces where the glyphs leave a gap of more than 1.5 em; each piece is left, centred or right on the text block and becomes text on tab stops in the Word header or footer; a piece equal to the page's label is a `PAGE` field. The most frequent pattern decides the odd pages, the even pages (two-sided documents) and the first page, and Word's "different first page" and "different odd and even pages" follow the PDF. The *Header* and *Footer* styles' own tab stops are cleared in these paragraphs.
+- **Page numbers**: `PAGE` fields in the font and size of the PDF's number; header and footer distances that put Word's baselines on the PDF's (Word line metrics of the font); lower-roman numbering when the PDF's labels are roman.
+- **Harness** (`scripts/fidelity_check.py`): Word lines above and below the text block are page furniture, as they are in the PDF; before, they were read as body text and matched to elements (in the first 7.5 run math-article's display equations were matched to the Word page numbers, left aligned 43.5 → 34.8%). New column *running heads and page numbers in place*: head and foot pieces of the PDF with a Word piece of the same text on the same page whose left edge, right edge or centre is within 4 pt and whose baseline is within 4 pt. A PDF left over from an earlier render is deleted before rendering.
+
+### Validation (Word 16.0, all twelve papers, 7.4 → 7.5)
+
+| Paper | Pages PDF/DOCX | Visual difference | Same size | Same lines | Left aligned | Same page | In place |
+|---|---|---|---|---|---|---|---|
+| math-article | 2/2 | 77.6 → 77.6% | 100.0 → 100.0% | 30.0 → 30.0% | 43.5 → 43.5% | 73.9 → 73.9% | 0.0 → 0.0% |
+| twocol-tables | 2/2 | 79.3 → 78.8% | 94.4 → 94.4% | 100.0 → 88.9% | 19.5 → 26.8% | 69.5 → 79.3% | 4.9 → 2.4% |
+| tikz-figures | 2/1 | 81.0 → 81.0% | 84.6 → 84.6% | 72.7 → 72.7% | 53.8 → 53.8% | 92.3 → 92.3% | 23.1 → 23.1% |
+| report-structure | 8/3 | 93.1 → 93.1% | 96.8 → 100.0% | 92.1 → 92.1% | 46.0 → 47.6% | 3.2 → 3.2% | 1.6 → 1.6% |
+| custom-packages | 2/1 | 73.4 → 73.4% | 100.0 → 100.0% | 77.8 → 77.8% | 56.5 → 56.5% | 60.9 → 60.9% | 13.0 → 13.0% |
+| xelatex-unicode | 1/1 | 40.6 → 40.5% | 100.0 → 100.0% | 100.0 → 100.0% | 77.8 → 77.8% | 100.0 → 100.0% | 55.6 → 55.6% |
+| lualatex-twocol | 1/1 | 39.7 → 40.3% | 96.2 → 96.2% | 88.9 → 88.9% | 36.7 → 40.0% | 100.0 → 100.0% | 16.7 → 23.3% |
+| ieee-conference | 1/1 | 34.2 → 34.2% | 100.0 → 100.0% | 100.0 → 100.0% | 31.6 → 31.6% | 100.0 → 100.0% | 5.3 → 5.3% |
+| ieee-journal | 1/1 | 54.3 → 42.3% | 88.5 → 88.5% | 95.8 → 91.7% | 34.5 → 48.3% | 100.0 → 100.0% | 13.8 → 31.0% |
+| elsevier-article | 4/2 | 97.4 → 97.4% | 93.5 → 93.5% | 100.0 → 100.0% | 45.2 → 45.2% | 3.2 → 3.2% | 0.0 → 0.0% |
+| aps-revtex | 7/7 | 48.6 → 45.0% | 92.7 → 94.7% | 73.1 → 72.6% | 18.6 → 26.0% | 46.6 → 57.4% | 0.8 → 3.0% |
+| acm-sigconf | 6/6 | 44.0 → 41.4% | 99.5 → 99.5% | 85.3 → 85.3% | 46.7 → 52.3% | 71.5 → 75.2% | 0.0 → 4.7% |
+| mean | | 63.6 → 62.1% | 95.5 → 96.0% | 84.6 → 83.3% | 42.5 → 45.8% | 68.4 → 70.4% | 11.2 → 13.6% |
+
+| Paper | Footnotes at foot 7.4 → 7.5 | Body dy 7.4 → 7.5 | Running heads and page numbers in place | Native | Missing |
+|---|---|---|---|---|---|
+| math-article | – | +23.7 → +23.7 pt | 2 of 2 | 58.7 → 58.7% | 0.0 → 0.0% |
+| twocol-tables | 0 → 100% of 4 | −111.4 → −111.4 pt | 2 of 2 | 91.2 → 91.2% | 3.5 → 3.5% |
+| tikz-figures | – | −141.0 → −141.0 pt | 1 of 2 (DOCX has 1 page) | 84.1 → 84.1% | 0.0 → 0.0% |
+| report-structure | 0 → 0% of 2 | – | 0 of 6 (DOCX has 3 pages, PDF 8) | 82.2 → 82.2% | 0.4 → 0.4% |
+| custom-packages | – | −38.5 → −38.5 pt | 1 of 2 (DOCX has 1 page) | 85.6 → 85.6% | 3.9 → 3.9% |
+| xelatex-unicode | – | +1.0 → +1.0 pt | 1 of 1 | 88.7 → 88.7% | 0.0 → 0.0% |
+| lualatex-twocol | 100 → 100% of 1 | +1.4 → +1.4 pt | 1 of 1 | 88.9 → 88.9% | 0.0 → 0.0% |
+| ieee-conference | – | +23.8 → +23.8 pt | – (none in the PDF) | 100.0 → 100.0% | 0.0 → 0.0% |
+| ieee-journal | 100 → 100% of 3 | +8.6 → +8.6 pt | 2 of 2 | 84.2 → 84.2% | 15.8 → 15.8% |
+| elsevier-article | – | +55.8 → +55.8 pt | 0 of 1 (front-matter pages, F05) | 75.8 → 75.8% | 1.0 → 1.0% |
+| aps-revtex | 0 → 90% of 10 | −86.0 → −3.3 pt | 6 of 7 (the seventh is not page furniture, see below) | 89.6 → 89.6% | 7.0 → 7.1% |
+| acm-sigconf | 0 → 100% of 1 | −144.5 → −144.5 pt | 10 of 10 | 90.0 → 90.0% | 8.5 → 8.5% |
+
+The 7.4 values of 100% for lualatex-twocol and ieee-journal are one-page papers whose notes, at the end of the document, happened to be in the lower part of the page.
+
+### Reading the results, paper by paper
+
+- **twocol-tables** (79.3 → 78.8%): the four notes (∗, 1, 2, 3) are at the foot of the first column of page 1, in the PDF's order, with the PDF's numbers and the text at the PDF's left edge; the page numbers are centred in the footer of both pages. *Same lines* (100 → 88.9%) and *in place* (4.9 → 2.4%) went down because two blocks now break differently: the paragraph that carries note 2 is 5 lines in Word and 6 in the PDF, because the native superscript mark is narrower than the "[2]" text that 7.4 put there, so "2 Method" and its paragraph are 14 pt higher than in the PDF (in 7.4 they were in place only because the wider "[2]" made up for Cambria's narrower lines); and the last note fits on one line in Word and takes two in the PDF. Both are line-breaking differences of the fonts, the subject of 7.6; nothing else on the page moved.
+- **aps-revtex** (48.6 → 45.0%): the title note and the three author notes (∗ † ‡ §) are at the foot of page 1 with the note text at 62.5 pt as in the PDF; the first-column text below the abstract is where the PDF has it (body dy −86.0 → −3.3 pt, because the notes no longer push it); page numbers at the top right of pages 2–7 and none on page 1. Table notes are lettered a, b per table as in the PDF, but at the foot of the page (REVTeX sets them under the table, A07). Footnotes at foot 9 of 10: the tenth is the body note that REVTeX's reprint style moves into the bibliography as entry [7] (F03). Pages 3 and 5 differ a little more than in 7.4 (49.7 → 51.3%, 43.6 → 47.8%) because the notes now take room at the foot of pages 1, 3, 4 and 5 and text moves on; the other five pages improve. The seventh head/foot piece of the PDF is not page furniture: it is the lowered "E" of a "BibTeX" logo on the last line of page 2, which falls just below the text block.
+- **ieee-journal** (54.3 → 42.3%, in place 13.8 → 31.0%): the running head "JOURNAL OF LATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2015" with the page number at the right margin is where the PDF has it; the three `\thanks` notes are at the foot without marks, as IEEEtran prints them, and the author line has no marks. *Same lines* 95.8 → 91.7%: the first note spans the page width in Word (2 lines) but the first column in the PDF (3 lines), because its reference is in the one-column title section (F04).
+- **acm-sigconf** (44.0 → 41.4%): "Conference acronym 'XX, June 03–05, 2018, Woodstock, NY" and "Trovato et al." on even pages, "The Name of the Title Is Hope" and the conference on odd pages, nothing on page 1, as in the PDF; the author note "Both authors contributed equally to this research." is a footnote on page 1. The odd-page conference text ends at the right margin in both; it starts 4.6 pt further left in Word because Times New Roman is wider than Linux Biolinum (a right-aligned piece is compared by its right edge). The body is still 144 pt high on page 1 because of the teaser float (Phase 9).
+- **lualatex-twocol** (39.7 → 40.3%): the note is at the foot of the first column (777.2 pt in Word, 778.1 pt in the PDF) with its text at 70.9 pt (PDF 71.0 pt) and the page number centred; in place 16.7 → 23.3%, left aligned 36.7 → 40.0%. The visual difference rose by 0.6 points: in 7.4 the note's text sat at the end of the body, over other lines of the PDF page, which the ink measure counts as overlap; Word's footnote separator is also longer than LaTeX's rule (2 in against 0.4 of the column, F04). No element moved away from its PDF place.
+- **math-article, tikz-figures, custom-packages, xelatex-unicode**: centred page numbers; the visual difference is unchanged (±0.1). tikz-figures and custom-packages have one DOCX page for two PDF pages, so the PDF's second page number has no counterpart (page structure, 7.6).
+- **report-structure**: page numbers centred in the footer, none on the first page, mirrored for the two-sided layout; the DOCX has 3 pages for the PDF's 8 (title page, chapters on new pages), so neither the numbers nor the two notes are on the PDF's pages (7.6, F05).
+- **elsevier-article**: elsarticle numbers the title page 1 after two unnumbered front-matter pages; the DOCX has neither the separate pages nor the restart (F05).
+- **ieee-conference**: no notes and no running heads; unchanged.
+
+### Footnote acceptance check
+
+A check document ([review/7.5/notes/main.tex](../../review/7.5/notes/main.tex), article: a title note, two author notes, two notes in one paragraph, a note in a table cell and a note with a link) was built with `tejtex build` and rendered by Word. The Word PDF has all seven notes at the foot of page 1, in this order and with these marks: "∗ Title note. † Author note. ‡ Second author note. 1 First body note. 2 Second body note, same paragraph. 3 Note in a table cell. 4 Third body note with a link: https://example.org.", and the marks in the text: "Footnote Check∗", "Ann Author†", "Bo Writer‡", "One sentence¹ and another²", "Value³", "note.⁴" (Word shows the first symbol as "*", F04). LaTeX prints the table note's mark but drops its text, a known `tabular` limitation; the DOCX keeps the text (B05). In `word/footnotes.xml` the four body notes use Word's automatic number (`w:footnoteRef`) and the three title-block notes custom marks; each note is an ordinary *Footnote Text* paragraph with a tab after the mark.
+
+Editing was checked in Word itself ([review/7.5/edit.vbs](../../review/7.5/edit.vbs), Word's own hidden instance, on a copy): Word lists the seven notes as footnotes (three with the custom marks ∗ † ‡, four automatic); a note inserted with Word's *Insert Footnote* before "and another" became number 2, and after the old note 2 was deleted the rest renumbered to 1, 2, 3, 4 ("1 First body note. 2 Inserted note. 3 Note in a table cell. 4 Third body note with a link" in the exported PDF), all still at the foot of page 1.
+
+The corpus covers the other cases: several notes on one page (twocol-tables page 1: four; aps-revtex page 1: four; aps-revtex pages 4 and 5: two each), notes in the title block (twocol-tables ∗, aps-revtex ∗ † ‡ §, ieee-journal unmarked, acm-sigconf author note) and notes in tables (aps-revtex a, b per table). In every paper with one page of notes, the notes are at the foot of the page that refers to them.
+
+### Checked in the Word output
+
+Read back from the Word PDFs with `pdftotext -layout` and seen in the overlays:
+
+- ieee-journal: "JOURNAL OF LATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2015" at the top left and "1" at the right margin (557–562 pt in both); the author line "Michael Shell, Member, IEEE, John Doe, Fellow, OSA, and Jane Doe, Life Fellow, IEEE" without marks; the notes "M. Shell was with …", "J. Doe and J. Doe are with Anonymous University.", "Manuscript received April 19, 2005; revised August 26, 2015." at the foot, unmarked.
+- aps-revtex: "2" … "7" at the top right of pages 2–7, nothing on page 1; "∗ A footnote to the article title", "† Also at Physics Department, XYZ University.", "‡ Second.Author@institution.edu", "§ http://www.Second.institution.edu/~Charlie.Author" at the foot of page 1; "a Note a.", "b Note b." on page 4; "a Some tables require footnotes.", "b Some tables need more than one footnote." on page 5.
+- acm-sigconf: the even and odd running heads above on pages 2–6.
+- twocol-tables: "∗ Corresponding author.", "1 All numbers are medians of five runs on the same machine.", "2 We only consider disjunctive queries.", "3 The metadata adds between four and seven percent to the index size." at the foot of page 1; "1" and "2" centred at the foot of the pages.
+- report-structure: "2" and "3" centred at the foot of pages 2 and 3, nothing on page 1.
+- The running heads are in Word's headers and the page numbers are `PAGE` fields: they follow when Word repaginates.
+
+The first Word run showed two placement errors that were fixed before the run above: the *Header* and *Footer* styles of the Word template have their own tab stops (centre 234 pt, right 468 pt), which caught the tab before the IEEE page number (it stood right after the head text) and put the centred page numbers 18 pt left of the centre; and the harness's reading of the Word head/foot lines as body text described above.
+
+The 7.5 results are kept in [corpus/fidelity/7.5-word.json](../corpus/fidelity/7.5-word.json) as the baseline for 7.6.
+
+### What remains open
+
+- F03: REVTeX's reprint style puts body footnotes into the bibliography; the DOCX has a page footnote.
+- F04: Word's footnote separator is about 2 in long (LaTeX: 0.4 of the column in article); the first symbol is "*" instead of "∗" (Times New Roman, Palatino Linotype and Arial have no U+2217); notes referenced from the one-column title section of a two-column document span the page in Word.
+- F05: page-number restarts and unnumbered front-matter pages need Word sections (report title page, Elsevier front matter), with 7.6's page locking.
+- A07: REVTeX's table notes are under the table in the PDF and at the page foot in Word; `\footnotemark[n]` and `\footnotetext[n]` are still placeholders.
+- A19 (new): an article without `\date` prints the build date; the DOCX has no date line.
+- Running heads whose text changes from page to page (the current section) keep the most frequent text; none of the twelve papers has one.
+
+### Tests
+
+- `tests/test_furniture.py` (8, new): head lines split at wide gaps between glyphs; page numbers in heads and roman labels; nothing without furniture; DOCX headers and footers for first, odd and even pages with `PAGE` fields, the used tab stops only and the style's tab stops cleared; native footnotes numbered in the title block, the body, a table cell and with a link; an unmarked title note.
+- `tests/test_typeset.py` (+2): footnote mark and text starts from the map; the tab after the mark when the style has one and a space when it has not.
+- `tests/test_front.py` (+2, real Pandoc): IEEEtran title notes without a mark (article: "∗"); REVTeX table notes lettered per table, also in a `ruledtabular` with a `d` column.
+- `tests/test_fidelity.py` (+1): Word head and foot lines leave the body; head pieces compared by text, page, edge and baseline.
+- Ten tests that expected `[n]` notes at the end of the document now check native footnotes (`test_backend`, `test_integration`, `test_output`, `test_paragraphs`, `test_bookmarks`).
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 632 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 637 passed, 3 skipped, 21 min (symlinks; Smart App Control now blocks `tejtex.exe`, so the two tests that run the `.exe` are skipped and `python -m tejtex` is used) |
