@@ -209,3 +209,132 @@ Reading the results:
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 603 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 610 passed, 1 skipped (symlinks), 25 min (607 + 1 in the full run, and the three new element-map tests, added during it, run afterwards: 3 passed) |
+| GitHub Actions run 46762379952, commit `b4604d1` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## Before 7.4: the 7.3 baseline and where the regressions come from
+
+**Baseline.** The 7.3 Word results of all twelve papers are kept in [corpus/fidelity/7.3-word.json](../corpus/fidelity/7.3-word.json) (overlays in `review/7.3/baseline`); a second run reproduced every number of the 7.3 table exactly. `scripts/fidelity_check.py --baseline corpus/fidelity/7.3-word.json` prints, paper by paper, the change against it. Every later step is compared with this file.
+
+**Measuring the parts separately.** The harness now also reports, per paper:
+
+- *title top*: where the first title line is in Word minus where it is in the PDF (negative: Word is higher);
+- *title height*: from the top of the title to the bottom of the last author or date line, in the PDF and in Word;
+- *body dy*: the median vertical shift of the first page's top-level headings and paragraphs that start at the same left edge in both;
+- *floats in place*: figures and tables on the same page within 20 pt of the PDF's place;
+- *footnotes at foot*: footnotes on the same page as in the PDF and in the lower part of the page.
+
+7.3 values (Word − PDF, points):
+
+| Paper | Title top | Title height PDF/Word | Body dy | Floats in place | Footnotes at foot |
+|---|---|---|---|---|---|
+| math-article | −36.5 | 71.0/110.1 | +42.9 | – | – |
+| twocol-tables | −24.3 | 59.0/95.6 | −86.3 | 0 of 3 | 0 of 4 |
+| tikz-figures | −36.5 | 46.5/46.9 | −184.9 | – | – |
+| report-structure | −225.4 | 146.1/118.6 | – | 0 of 1 | 0 of 2 |
+| custom-packages | −36.5 | 46.5/46.9 | −76.5 | – | – |
+| xelatex-unicode | −37.0 | 60.3/61.9 | −43.8 | – | – |
+| lualatex-twocol | −25.9 | 44.5/46.5 | −10.5 | 0 of 1 | 1 of 1 |
+| ieee-conference | −0.9 | 142.5/271.0 | +109.5 | – | – |
+| ieee-journal | −0.8 | 72.3/81.0 | −2.1 | – | 3 of 3 |
+| elsevier-article | – (title not on page 1 of the PDF) | – | – | 0 of 2 | – |
+| aps-revtex | +1.7 | 163.5/123.6 | −59.1 | 1 of 2 | 0 of 7 |
+| acm-sigconf | +5.1 | 181.4/211.9 | −188.4 | – | – |
+
+(The footnotes of lualatex-twocol and ieee-journal count as "at the foot" only because those papers have one page and the notes, written at the end of the document, land low on it.)
+
+**twocol-tables, page 1, first column, element by element (7.3):**
+
+| | PDF y | Word y | Cause |
+|---|---|---|---|
+| Title | 82.0 | 57.7 | `\maketitle` starts 2em + `\null` below the top margin; Word started at the margin (−24.3) |
+| Authors | 112–141, side by side | 92–153, stacked | the second author no longer fits beside the first; it fell into the first column (+34) |
+| Table 1 (float) | 176.6–258.0 | 361.1 (after the paragraph it is written after) | LaTeX places the float at the top of the column, before the abstract; Word keeps it in the text (≈ −100 for everything below) |
+| "Abstract" label | 277.1 | missing | the class prints it; the DOCX did not have it (−25.7) |
+| Abstract | 302.8 | 161.2 | sum of the four causes above |
+| Footnotes 1–4 | foot of page 1 | end of the document, page 2 | footnotes are not native Word footnotes yet |
+
+The other regressed papers have the same title causes: the title starts 36.5 pt too high in every one-column article (math-article, tikz-figures, custom-packages, xelatex-unicode), and math-article's two authors are stacked. report-structure and elsevier-article are dominated by page breaks (the report's title page and chapters, Elsevier's graphical-abstract and highlights pages), not by the title block.
+
+**Plan, one cause at a time:** title position, title height, authors side by side and abstract labels are 7.4. Floats are left where Word puts them (Phase 9, float placement). Footnotes become native Word footnotes in 7.5 (F02). 7.4 does not move anything to make up for a float or a footnote: a gap that comes from a float in the PDF stays a float error, reported as such.
+
+## 7.4.1 Title block: position, authors side by side, abstract labels, date
+
+Date: 1 December 2026. 7.4 is done in two steps: 7.4.1 places the title block the PDF has; 7.4.2 adds the publisher front matter the DOCX is still missing (affiliations, keywords, CCS concepts, Elsevier and REVTeX front matter: A01–A04, B02, A05, A15).
+
+### What was built
+
+- **Baselines in the element map.** Every element records the baselines of its first and last line (`first`, `last`) and the box of the first line of its own text (`own`), e.g. the "Abstract" label of an abstract element.
+- **Title block from baselines** (`typeset.plan`). With the line height and descent Word uses for the substituted fonts (`winAscent + winDescent`, measured from the font files: Cambria 0.950/0.222 em, Times New Roman 0.934/0.216 em including its line gap, …), every title-block paragraph gets the space before it that puts its first baseline where the PDF has it: the title from the top margin, the authors, date, abstract label and abstract from the paragraph above, the first heading or paragraph of the body from the end of the title block. If the element above in the PDF is not part of the title block (a float at the top of the column), the space is measured from it, so the float's absence in Word stays visible as a float error and is not absorbed into the title block.
+- **Authors side by side** become a borderless table (fixed layout, no cell margins), one cell per author block, cells centred where the PDF centres the blocks; several rows (IEEE, ACM) and stacked names in one block (acmart) are kept. In two-column documents the one-column title section ends after the table.
+- **Abstract labels** from the PDF: the label's text, font and alignment from the element map; a paragraph in the new style *Abstract Title* (article "Abstract", acmart "ABSTRACT"), or a bold/italic run at the start of the abstract when the label is run in (IEEE "Abstract—").
+- **`\today`** is the build date (`SOURCE_DATE_EPOCH` if set), as in LaTeX; Pandoc's sandbox gave 1970-01-01.
+- The abstract's indents are measured only from abstracts of several lines; a one-line abstract gets none (the template's half-inch indents are removed). A title that is almost as wide as the line is centred.
+- `fidelity_check.py`: *title top*, *title height*, *body dy*, *floats in place*, *footnotes at foot*, and `--baseline`.
+
+### Validation (Word 16.0, all twelve papers, 7.3 baseline → 7.4.1)
+
+| Paper | Pages PDF/DOCX | Visual difference | Same size | Same lines | Left aligned | Same page | In place |
+|---|---|---|---|---|---|---|---|
+| math-article | 2/2 → 2/2 | 81.7 → 77.5% | 100.0 → 100.0% | 30.0 → 30.0% | 39.1 → 47.8% | 78.3 → 73.9% | 0.0 → 0.0% |
+| twocol-tables | 2/2 → 2/2 | 83.6 → 79.3% | 94.4 → 94.4% | 100.0 → 100.0% | 18.3 → 19.5% | 72.0 → 69.5% | 0.0 → 4.9% |
+| tikz-figures | 2/1 → 2/1 | 90.1 → 81.0% | 84.6 → 84.6% | 72.7 → 72.7% | 53.8 → 53.8% | 92.3 → 92.3% | 0.0 → 23.1% |
+| report-structure | 8/3 → 8/3 | 98.3 → 93.1% | 96.8 → 96.8% | 92.1 → 92.1% | 36.5 → 46.0% | 3.2 → 3.2% | 0.0 → 1.6% |
+| custom-packages | 2/1 → 2/1 | 88.4 → 73.4% | 100.0 → 100.0% | 77.8 → 77.8% | 56.5 → 56.5% | 60.9 → 60.9% | 0.0 → 13.0% |
+| xelatex-unicode | 1/1 → 1/1 | 89.0 → 40.6% | 100.0 → 100.0% | 100.0 → 100.0% | 77.8 → 77.8% | 100.0 → 100.0% | 0.0 → 55.6% |
+| lualatex-twocol | 1/1 → 1/1 | 54.1 → 39.7% | 96.2 → 96.2% | 88.9 → 88.9% | 33.3 → 36.7% | 100.0 → 100.0% | 6.7 → 16.7% |
+| ieee-conference | 1/1 → 1/1 | 54.6 → 34.4% | 100.0 → 100.0% | 100.0 → 100.0% | 31.6 → 31.6% | 100.0 → 100.0% | 5.3 → 5.3% |
+| ieee-journal | 1/1 → 1/1 | 58.8 → 52.4% | 84.6 → 84.6% | 91.7 → 91.7% | 27.6 → 27.6% | 100.0 → 100.0% | 10.3 → 3.4% |
+| elsevier-article | 4/2 → 4/2 | 98.1 → 98.0% | 100.0 → 100.0% | 100.0 → 100.0% | 52.0 → 56.0% | 0.0 → 0.0% | 0.0 → 0.0% |
+| aps-revtex | 7/7 → 7/7 | 48.9 → 48.9% | 93.8 → 93.8% | 72.3 → 71.5% | 18.6 → 19.4% | 48.1 → 46.5% | 0.4 → 1.2% |
+| acm-sigconf | 6/6 → 6/6 | 39.6 → 45.5% | 100.0 → 100.0% | 84.0 → 84.0% | 56.0 → 43.5% | 83.1 → 82.6% | 0.0 → 0.0% |
+| mean | | 73.8 → 63.7% | 95.9 → 95.9% | 84.1 → 84.1% | 41.8 → 43.0% | 69.8 → 69.1% | 1.9 → 10.4% |
+
+The title block, part by part (points, Word − PDF):
+
+| Paper | Title top 7.3 → 7.4.1 | Title height PDF: Word 7.3 → 7.4.1 | Body dy 7.3 → 7.4.1 |
+|---|---|---|---|
+| math-article | −36.5 → +0.6 | 71.0: 110.1 → 92.1 | +42.9 → +23.7 |
+| twocol-tables | −24.3 → +0.7 | 59.0: 95.6 → 59.2 | −86.3 → −111.4 |
+| tikz-figures | −36.5 → +0.6 | 46.5: 46.9 → 46.3 | −184.9 → −141.0 |
+| report-structure | −225.4 → +0.7 | 146.1: 118.6 → 148.3 | – |
+| custom-packages | −36.5 → +0.6 | 46.5: 46.9 → 46.3 | −76.5 → −38.5 |
+| xelatex-unicode | −37.0 → 0.0 | 60.3: 61.9 → 61.2 | −43.8 → +1.0 |
+| lualatex-twocol | −25.9 → −1.0 | 44.5: 46.5 → 45.0 | −10.5 → +1.4 |
+| ieee-conference | −0.9 → 0.0 | 142.5: 271.0 → 152.8 | +109.5 → +23.8 |
+| ieee-journal | −0.8 → 0.0 | 72.3: 81.0 → 73.2 | −2.1 → +33.7 |
+| elsevier-article | – | – | – |
+| aps-revtex | +1.7 → +1.7 | 208.6: 123.6 → 208.7 (the PDF height now includes the date line, which the DOCX did not have before) | −59.1 → +73.5 |
+| acm-sigconf | +5.1 → +5.1 | 181.4: 211.9 → 181.9 | −188.4 → +35.7 |
+
+### Reading the results
+
+- **The title block is where the PDF has it** in every paper whose title is on the first page: title within 1 pt (5 pt in ACM, whose title box starts with a taller sans-serif capital), title-block height within 2 pt except math-article and the IEEE conference paper.
+- **Ten papers improved, one is unchanged, one is worse.** Of the six papers that 7.3 made worse, four are now better than in both 7.2 and 7.3 (math-article, custom-packages, xelatex-unicode, report-structure); twocol-tables (79.3%, 7.2: 66.8%) and elsevier-article (98.0%, 7.2: 97.2%) are better than in 7.3 but not yet than in 7.2, for the reasons below. xelatex-unicode has 56% of its elements in place (0% before); the mean of *in place* went from 1.9% to 10.4%.
+- **What is left, cause by cause (none of it compensated):**
+  - *twocol-tables:* body dy −111 pt is the float error alone now: Table 1 sits at the top of the first column in LaTeX and after its paragraph in Word (Phase 9); the four footnotes are at the end of the document (F02, 7.5).
+  - *math-article:* the title is one line in LaTeX and two in Word: Computer Modern 17 pt is an optical size about 8% narrower than Computer Modern 10 pt scaled up, and Cambria has no optical sizes. Everything below moves down one title line (+21.4 pt). Inline mathematics still breaks lines differently (30% same lines; Phase 8).
+  - *ieee-journal* (+33.7 pt): the "Index Terms—" keywords are written as body text (10 pt) instead of the abstract's bold 9 pt and take two lines instead of one; IEEE keywords are front matter (7.4.2).
+  - *aps-revtex* (+73.5 pt): the ten `\affiliation`, `\email` and `\collaboration` placeholders take several lines in the title block (A01, 7.4.2).
+  - *acm-sigconf* (worse, 39.6 → 45.5%): the title, the 3/3/2 author grid and the abstract are now in place, but the affiliations (A02) are missing under the names, and the raw `CCSXML` text and the CCS/keywords placeholders (B02, A03) push the second column down; in 7.3 the too-tall title block happened to offset part of that. 7.4.2 starts with these.
+  - *elsevier-article, report-structure:* page breaks (Elsevier's graphical abstract and highlights pages, the report's title page and chapters) dominate; Elsevier's title and authors are not in the document model at all (A04, 7.4.2).
+  - acmart prints "ABSTRACT" in small capitals; the DOCX label is "Abstract" without small capitals.
+
+### Checked in the Word output
+
+The Word PDFs were read back as text and the overlays viewed (twocol-tables, ieee-conference, xelatex-unicode and acm-sigconf page 1):
+
+- article: "Abstract" label present (twocol-tables, math-article); IEEE conference: "Abstract—The abstract goes here." run in, as in the PDF; acmart: the label is present (without small capitals).
+- REVTeX: the date line reads "December 1, 2026" (1970-01-01 before); REVTeX's own "(Dated: …)" wording is not there yet.
+- Authors side by side in twocol-tables, math-article, the IEEE conference paper (three blocks) and acm-sigconf (3/3/2 grid, two names stacked in the first block), at the PDF's places.
+- Native editability is unchanged: every author is a paragraph in the *Author* style inside an ordinary table cell; the labels are text; no image was added.
+
+### Tests
+
+- `tests/test_typeset.py` (+4): the title block from the PDF's baselines (title space from the top margin with Word's line metrics, author rows and cell edges, label, abstract and first heading spaces, no style spacing in the title-block styles, run-in label); no title-block plan when a title element is off page 1 or there is no title, and no abstract spacing when the abstract is off page 1; the DOCX (title spacing, a borderless fixed table with one *Author* paragraph per cell and a single, ordered `tblPr`, the section break in an exact 1 pt paragraph after the table, the *Abstract Title* paragraph, the first heading's space; package check passes); the run-in label as a bold run. A title almost as wide as the line is centred.
+- `tests/test_fidelity.py` (+2): the regions (title top and height, body dy, floats, footnotes) and the paper-by-paper comparison with a baseline.
+- `tests/test_source.py` (+1): `\today` is the build date, in `\date` and in the text, and a document's own `\renewcommand{\today}` still wins.
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 610 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 617 passed, 1 skipped (symlinks), 26 min |

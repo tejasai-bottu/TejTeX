@@ -22,6 +22,7 @@ STYLES = [
     Style("Author", "Author", "paragraph", "Normal"),
     Style("Date", "Date", "paragraph", "Normal"),
     Style("Abstract", "Abstract", "paragraph", "Normal"),
+    Style("AbstractTitle", "Abstract Title", "paragraph", "Normal"),
     Style("Caption", "Caption", "paragraph", "Normal"),
     Style("Figure", "Figure", "paragraph", "Normal"),
     Style("BlockText", "Block Text", "paragraph", "Normal"),

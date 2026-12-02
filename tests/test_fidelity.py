@@ -86,3 +86,34 @@ def test_looks_compare_sizes_and_line_counts():
     r = fc.looks(a, w)
     assert r["same size"] == pytest.approx(200 / 3)
     assert r["same lines"] == pytest.approx(200 / 3)
+
+
+def test_regions_separate_title_body_floats_and_footnotes():
+    def e(i, kind, *bs, parent=-1, status="mapped"):
+        return SimpleNamespace(id=i, kind=kind, parent=parent, status=status, boxes=list(bs))
+
+    def b(page, x0, y0, y1):
+        return SimpleNamespace(page=page, x0=x0, y0=y0, x1=x0 + 100, y1=y1)
+
+    lay = SimpleNamespace(height=800)
+    a = SimpleNamespace(lay=lay, els=[e(0, "title", b(1, 200, 100, 117)), e(1, "author", b(1, 220, 130, 160)),
+                                      e(2, "heading", b(1, 72, 200, 212)), e(3, "paragraph", b(1, 72, 220, 260)),
+                                      e(4, "figure", b(1, 72, 300, 400)), e(5, "table", b(2, 72, 72, 150)),
+                                      e(6, "footnote", b(1, 72, 740, 750), parent=3), e(7, "footnote", b(1, 72, 755, 765))])
+    w = SimpleNamespace(lay=lay, els=[e(0, "title", b(1, 200, 80, 97)), e(1, "author", b(1, 220, 105, 150)),
+                                      e(2, "heading", b(1, 72, 170, 182)), e(3, "paragraph", b(1, 72, 192, 232)),
+                                      e(4, "figure", b(1, 72, 310, 410)), e(5, "table", b(1, 300, 400, 480)),
+                                      e(6, "footnote", b(1, 72, 700, 710)), e(7, "footnote", b(2, 72, 100, 110))])
+    r = fc.regions(a, w)
+    assert r["title top"] == -20 and (r["title height"], r["title height docx"]) == (60, 70)
+    assert r["body dy"] == -29
+    assert (r["floats"], r["floats in place"]) == (2, 50)
+    assert (r["footnotes"], r["footnotes at foot"]) == (2, 50)
+    assert "| x | -20.0 pt | 60.0/70.0 pt | -29.0 pt | 50.0% of 2 | 50.0% of 2 |" in fc.parts([{"name": "x", **r}])
+
+
+def test_against_a_baseline_paper_by_paper():
+    old = {"name": "x", "pages": 2, "pages docx": 3, **{k: 50.0 for k in fc.MAIN}}
+    new = {"name": "x", "pages": 2, "pages docx": 2, **{k: 40.0 for k in fc.MAIN}}
+    t = fc.against([new, {"name": "y"}], [old])
+    assert "| x | 2/3 → 2/2 | 50.0 → 40.0% |" in t and "| mean | | 50.0 → 40.0% |" in t and "| y |" not in t

@@ -38,6 +38,9 @@ class Writer:
         if geo:
             setup(self.d, geo)
         self.col = Pt(geo.column) if geo and geo.columns == 2 else None
+        lab = ts.front.get("label") if ts else None
+        if lab and not lab[1]:
+            doc.ctx.styles.use("AbstractTitle")
         self.st = ensure(self.d, doc.ctx.styles)
         if ts:
             fit(self.st, ts)
@@ -88,6 +91,9 @@ class Writer:
                 p.add_run(" ")
             elif kind == "lead":
                 p.add_run(a)
+            elif kind == "label":
+                r = p.add_run(a)
+                r.font.bold, r.font.italic = b.bold, b.italic
             elif kind == "mark":
                 self.end(p, self.start(p, a))
         if self.indent and not any(k in ("num", "term") for k, _, _ in todo):
@@ -389,31 +395,91 @@ class Writer:
     def line(self, style, items):
         p = self.para("", style)
         self.inlines(p, items)
+        return p
+
+    def space(self, p, x):
+        if x is not None:
+            p.get_or_add_pPr().get_or_add_spacing().before = Pt(x)
 
     def meta(self):
         m = self.doc.meta
+        f = self.ts.front if self.ts else {}
         k = 0
         if m.title:
-            self.line("Title", m.title)
+            self.space(self.line("Title", m.title)._p, f.get("title"))
             k = self.cut(k, text(m.title))
-        for a in m.authors:
-            self.line("Author", a)
-            k = self.cut(k, text(a))
+        if f.get("rows"):
+            self.people(f)
+            k = self.cut(k, *[text(a) for a in m.authors])
+        else:
+            for i, a in enumerate(m.authors):
+                self.space(self.line("Author", a)._p, f.get("authors", {}).get(i))
+                k = self.cut(k, text(a))
         if m.date:
-            self.line("Date", m.date)
+            self.space(self.line("Date", m.date)._p, f.get("date"))
             k = self.cut(k, text(m.date))
+        lab = f.get("label")
+        if lab and lab[1]:
+            self.pending.append(("label", lab[0], self.ts.looks["AbstractTitle"]))
+        elif lab:
+            self.space(self.para(lab[0], "AbstractTitle")._p, lab[2])
+        seen = set(self.d.element.body)
         for b in m.abstract:
             self.block(b)
+        ps = [x for x in self.d.element.body if x.tag == qn("w:p") and x not in seen]
+        if ps:
+            self.space(ps[0], f.get("abstract"))
         if m.abstract:
             self.cut(k, "abstract")
 
-    def cut(self, k, s):
-        if s.strip():
-            k += 1
-            if self.geo and self.geo.columns == 2 and k == self.geo.lead:
-                self.flush()
-                split(self.d)
-        return k
+    def people(self, f):
+        rows = f["rows"]
+        xs = sorted({x for row in rows for lo, hi, _ in row for x in (lo, hi)})
+        t = self.d.add_table(len(rows), len(xs) - 1)
+        tbl = t._tbl
+        pr = tbl.tblPr
+        look = pr.find(qn("w:tblLook"))
+        w = pr.find(qn("w:tblW"))
+        w.set(qn("w:w"), str(int(Pt(xs[-1] - xs[0]).twips)))
+        w.set(qn("w:type"), "dxa")
+        ind = OxmlElement("w:tblInd")
+        ind.set(qn("w:w"), str(int(Pt(xs[0] - self.d.sections[-1].left_margin.pt).twips)))
+        ind.set(qn("w:type"), "dxa")
+        lay = OxmlElement("w:tblLayout")
+        lay.set(qn("w:type"), "fixed")
+        mar = OxmlElement("w:tblCellMar")
+        for side in ("left", "right"):
+            el = OxmlElement("w:" + side)
+            el.set(qn("w:w"), "0")
+            el.set(qn("w:type"), "dxa")
+            mar.append(el)
+        for el in (ind, lay, mar):
+            look.addprevious(el)
+        for i, col in enumerate(t.columns):
+            col.width = Pt(xs[i + 1] - xs[i])
+        old = self.box
+        for r, row in enumerate(rows):
+            for lo, hi, ids in row:
+                a, z = xs.index(lo), xs.index(hi)
+                box = t.cell(r, a).merge(t.cell(r, z - 1)) if z - a > 1 else t.cell(r, a)
+                first = box.paragraphs[0]._p
+                self.box = box
+                for i in ids:
+                    self.space(self.line("Author", self.doc.meta.authors[i])._p, f["authors"].get(i))
+                finish(box, first, None, 1)
+        for tr in tbl.tr_lst:
+            c = 0
+            for tc in tr.tc_lst:
+                tc.width = Pt(xs[c + tc.grid_span] - xs[c])
+                c += tc.grid_span
+        self.box = old
+
+    def cut(self, k, *items):
+        n = k + sum(1 for s in items if s.strip())
+        if self.geo and self.geo.columns == 2 and k < self.geo.lead <= n:
+            self.flush()
+            split(self.d)
+        return n
 
     def notes(self):
         for n in walk(self.doc):
@@ -425,8 +491,15 @@ class Writer:
 
     def run(self):
         self.meta()
+        x = self.ts.front.get("next") if self.ts else None
+        old = set(self.d.element.body)
         for b in self.doc.blocks:
             self.block(b)
+            if x is not None:
+                ps = [p for p in self.d.element.body if p.tag == qn("w:p") and p not in old]
+                if ps:
+                    self.space(ps[0], x)
+                    x = None
         self.notes()
         if self.pending:
             self.para()

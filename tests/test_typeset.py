@@ -27,7 +27,8 @@ def box(page, x0, y0, x1, y1):
 
 
 def el(i, style, font, size, b, kind="paragraph", parent=-1, text="some words here"):
-    return SimpleNamespace(id=i, kind=kind, style=style, font=font, size=size, status="mapped", boxes=[b], found=text, parent=parent)
+    return SimpleNamespace(id=i, kind=kind, style=style, font=font, size=size, status="mapped", boxes=[b], found=text, parent=parent,
+                           first=b.y0 + 0.8 * size, last=b.y1 - 0.2 * size, own=None)
 
 
 def test_fonts_map_to_installed_word_fonts():
@@ -67,6 +68,8 @@ def test_styles_measured_from_the_element_map():
     assert (h.font, h.size, h.bold, h.italic, h.align) == (typeset.CM, 14.5, True, False, "left")
     assert h.before == round(30 - (13.6 - 10.95), 1) and h.after == round(16 - (13.6 - 10.95), 1)
     assert t.looks["Title"].align == "center" and t.looks["Title"].size == 17.0
+    m.elements[0].boxes = [box(1, 102, 100, 510, 117)]
+    assert make(lay(), m).looks["Title"].align == "center"
     assert t.looks["Caption"].align == "center" and t.looks["Caption"].size == 10.0
 
 
@@ -187,3 +190,81 @@ def test_build_sets_body_font_size_and_leading(tmp_path, real_latexmk, real_pand
     assert h.find(f"{W}rPr/{W}b") is not None and h.find(f"{W}rPr/{W}rFonts").get(W + "ascii") == "Times New Roman"
     b = style(st, "BodyText")
     assert abs(int(b.find(f"{W}pPr/{W}ind").get(W + "firstLine")) - 299) <= 1
+
+
+def front_map(runin=False):
+    c = el(3, "", "CMBX10", 10.0, box(1, 100, 200, 512, 260), "abstract", text="Abstract")
+    c.own = box(1, 280, 200, 332, 210)
+    p = el(4, "Abstract", "CMR9", 9.0, box(1, 130, 220, 482, 260), parent=3)
+    if runin:
+        p.first = c.first
+    return SimpleNamespace(elements=[
+        el(0, "Title", "CMR17", 17.2, box(1, 200, 100, 412, 117), "title"),
+        el(1, "Author", "CMR12", 12.0, box(1, 150, 140, 250, 166), "author"),
+        el(2, "Author", "CMR12", 12.0, box(1, 362, 140, 462, 166), "author"),
+        c, p,
+        el(5, "Heading1", "CMBX12", 14.3, box(1, 100, 290, 200, 304), "heading"),
+    ])
+
+
+def test_title_block_from_the_pdf_baselines():
+    t = make(lay(), front_map())
+    f = t.front
+    assert f["title"] == round(113.76 - (13.6 * 17.2 / 10.95 - 0.2222 * 17) - 72, 1)
+    assert f["rows"] == [[(94.0, 306.0, [0]), (306.0, 518.0, [1])]]
+    assert f["authors"][0] == f["authors"][1] > 0
+    text, runin, gap = f["label"]
+    assert (text, runin) == ("Abstract", False) and gap > 0 and f["abstract"] > 0 and f["next"] > 0
+    lab = t.looks["AbstractTitle"]
+    assert (lab.bold, lab.align, lab.size) == (True, "center", 10.0)
+    assert all((t.looks[s].before, t.looks[s].after) == (0, 0) for s in typeset.FRONT)
+    assert make(lay(), front_map(True)).front["label"][:2] == ("Abstract", True)
+
+
+def test_title_block_needs_every_title_element_on_page_one():
+    m = front_map()
+    m.elements[1].boxes = [box(2, 150, 140, 250, 166)]
+    assert make(lay(), m).front == {}
+    m = front_map()
+    m.elements[4].boxes = [box(3, 130, 220, 482, 260)]
+    f = make(lay(), m).front
+    assert "rows" in f and "label" not in f and "abstract" not in f
+    m.elements = m.elements[1:]
+    assert make(lay(), m).front == {}
+
+
+def test_docx_title_block_with_authors_side_by_side():
+    from tejtex.geometry import Geometry
+
+    t = make(lay(), front_map())
+    geo = Geometry(612, 792, 72, 72, 100, 100, 30, 30, columns=2, column=200, gap=12, lead=3)
+    meta = Meta(title=[TextRun("T")], authors=[[TextRun("A")], [TextRun("B")]],
+                abstract=[Paragraph("Abstract", [TextRun("short")])])
+    data = backend.render(doc([Heading(1, [TextRun("Intro")], "Heading1", "1"), Paragraph("BodyText", [TextRun("x")])], meta=meta), geo, t)
+    assert check(data) == []
+    body = part(data, "word/document.xml").find(f"{W}body")
+    kids = [k for k in body if k.tag != W + "sectPr"]
+    assert [k.tag for k in kids[:3]] == [W + "p", W + "tbl", W + "p"]
+    title, tbl, brk = kids[:3]
+    assert title.find(f"{W}pPr/{W}spacing").get(W + "before") == str(round(t.front["title"] * 20))
+    cells = tbl.findall(f"{W}tr/{W}tc")
+    assert ["".join(c.itertext()) for c in cells] == ["A", "B"]
+    assert all(c.find(f"{W}p/{W}pPr/{W}pStyle").get(W + "val") == "Author" for c in cells)
+    assert tbl.find(f"{W}tblPr/{W}tblInd").get(W + "w") == str(round((94 - 100) * 20))
+    assert [c.tag for c in tbl.find(f"{W}tblPr")][-4:] == [W + "tblInd", W + "tblLayout", W + "tblCellMar", W + "tblLook"]
+    assert len(tbl.findall(f"{W}tblPr/{W}tblW")) == 1
+    assert brk.find(f"{W}pPr/{W}sectPr") is not None and brk.find(f"{W}pPr/{W}spacing").get(W + "lineRule") == "exact"
+    label = kids[3]
+    assert "".join(label.itertext()) == "Abstract" and label.find(f"{W}pPr/{W}pStyle").get(W + "val") == "AbstractTitle"
+    head = kids[5]
+    assert "".join(head.itertext()).endswith("Intro") and head.find(f"{W}pPr/{W}spacing").get(W + "before") == str(round(t.front["next"] * 20))
+
+
+def test_run_in_abstract_label():
+    t = make(lay(), front_map(True))
+    meta = Meta(title=[TextRun("T")], authors=[[TextRun("A")], [TextRun("B")]], abstract=[Paragraph("Abstract", [TextRun("short")])])
+    data = backend.render(doc([Paragraph("BodyText", [TextRun("x")])], meta=meta), None, t)
+    ps = part(data, "word/document.xml").findall(f".//{W}p")
+    (ab,) = [p for p in ps if "short" in "".join(p.itertext())]
+    r = ab.find(f"{W}r")
+    assert "".join(r.itertext()) == "Abstract" and r.find(f"{W}rPr/{W}b") is not None

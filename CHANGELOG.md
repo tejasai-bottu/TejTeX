@@ -24,6 +24,15 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `scripts/fidelity_check.py`: columns *same size* and *same lines*; `--plain` measures without the new styles; `--cm` and `--libertine` try other substitutes.
 - Two more gaps in [corpus/GAPS.md](corpus/GAPS.md): footnotes at the end of the document instead of the page foot (F02, planned for 7.5) and the article's "Abstract" label (in A05).
 
+### 7.4.1 Title block
+- The title block is placed where the PDF has it: every title-block paragraph gets the space before it that puts its first baseline on the PDF's, from the element map's baselines and the line heights Word uses for the fonts (`typeset.plan`). A float above an element in the PDF is measured as a float, not absorbed into the spacing.
+- Authors set side by side become a borderless table with the PDF's rows and cell centres (article, IEEE, acmart); stacked names in one block share a cell; two-column documents end their title section after the table.
+- Abstract labels from the PDF: a paragraph in the new *Abstract Title* style, or a run-in bold/italic label (IEEE "Abstract—").
+- `\today` is the build date (`SOURCE_DATE_EPOCH` if set) instead of 1970-01-01 (B01).
+- The element map records each element's first and last baseline and the box of its own first line.
+- `scripts/fidelity_check.py`: title top, title height, body dy, floats in place, footnotes at foot; `--baseline` compares paper by paper with an earlier run. The 7.3 results are kept as the baseline in `corpus/fidelity/7.3-word.json`.
+- Word on 12 papers against 7.3: visual difference 73.8 → 63.7%, elements in place 1.9 → 10.4%; the title starts within 1 pt of the PDF's in every paper whose title is on page 1.
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build

@@ -186,3 +186,17 @@ def test_file_and_size_limits(tmp_path):
     with pytest.raises(TejtexError) as e:
         load(main, size=40)
     assert e.value.code == Exit.LIMIT
+
+
+def test_today_is_the_date_of_the_build(tmp_path, real_pandoc, monkeypatch):
+    from tejtex import compiler
+    from tejtex.ir.nodes import text
+
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1764590400")
+    assert source.today() == "\\providecommand{\\today}{December 1, 2025}\n"
+    src = tmp_path / "main.tex"
+    src.write_text("\\documentclass{article}\n\\title{T}\\date{Dated \\today}\n\\begin{document}\n\\maketitle\nOn \\today.\n\\end{document}\n", encoding="utf-8")
+    doc = compiler.read_doc(src, Config(root=str(tmp_path)))
+    assert text(doc.meta.date) == "Dated December 1, 2025"
+    src.write_text("\\documentclass{article}\n\\renewcommand{\\today}{Mine}\n\\date{\\today}\n\\begin{document}\nx\n\\end{document}\n", encoding="utf-8")
+    assert text(compiler.read_doc(src, Config(root=str(tmp_path))).meta.date) == "Mine"

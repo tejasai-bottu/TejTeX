@@ -93,3 +93,15 @@ The element map built on the text lines, the vector graphics of the PDF and Sync
 | typewriter fonts (CM Typewriter, Inconsolata, Courier) | Consolas |
 
 Cambria and Times New Roman are about 5% narrower than Computer Modern and 1% narrower than Libertine. That is on purpose: Word justifies a line only by widening its spaces, while TeX also narrows them, so a slightly narrower font breaks the lines where LaTeX does most often (measured in [the Phase 7 report](phase7-test-report.md)).
+
+## The title block of the DOCX
+
+`tejtex build` places the title block where the PDF has it (`tejtex.typeset.plan`, Phase 7.4):
+
+- **Vertical positions from baselines.** The element map gives the baseline of the first and last line of the title, every author, the date, the abstract label and the abstract. Word puts a line's baseline at the top of its line box plus the line height minus the font's descent, where the line height is the larger of the style's line spacing and the font's own height (`winAscent + winDescent`, plus the extra line gap Word adds for some fonts). From that, each paragraph gets the space before it that puts its first baseline on the PDF's: the title measured from the top margin, every other paragraph from the bottom of the one above it in the PDF. When what lies above it in the PDF is not part of the title block (a float that LaTeX put at the top of the column), the space is measured from that element, so a float that Word places elsewhere stays a float error instead of being hidden in the title block's spacing. The first body paragraph or heading gets the same treatment.
+- **Authors side by side.** Authors whose boxes share a row in the PDF are written into a borderless table, one cell per author block, with the cells centred where the PDF centres the blocks; authors set one under the other in the same block (acmart) share a cell. A two-column document gets its section break after the whole table.
+- **Abstract labels.** When the PDF prints a label before the abstract (article "Abstract", IEEE "Abstract—", acmart "ABSTRACT", elsarticle "Abstract"), the DOCX gets it, with the label's font and position: a paragraph in the new style *Abstract Title*, or, when the label starts the abstract's first line (IEEE), a bold or italic run at the start of the abstract.
+- **Date.** `\today` is the date of the build, as in LaTeX, instead of Pandoc's 1970-01-01.
+
+The spaces are written on the title-block paragraphs; the styles keep fonts, sizes and alignment and no spacing of their own. Without a measured layout, without a title in the PDF's first page, or with `tejtex compile`, the title block is written as before.
+

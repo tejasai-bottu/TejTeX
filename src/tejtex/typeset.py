@@ -2,6 +2,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from statistics import median
+from types import SimpleNamespace
 
 SERIF = "Times New Roman"
 CM = "Cambria"
@@ -20,6 +21,9 @@ SPACED = {"Caption", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5"}
 META = {"title", "author", "date", "abstract", "footnote"}
 INDENTED = {"Abstract"}
 TITLE = {"Title", "Author", "Date"}
+FRONT = ["Title", "Author", "Date", "AbstractTitle", "Abstract"]
+METRICS = {"Cambria": (0.9502, 0.2222), "Times New Roman": (0.9336, 0.2163), "Palatino Linotype": (1.0498, 0.2993),
+           "Arial": (0.938, 0.2119), "Consolas": (0.9199, 0.251)}
 
 
 @dataclass
@@ -40,6 +44,7 @@ class Look:
 @dataclass
 class Typeset:
     looks: dict = field(default_factory=dict)
+    front: dict = field(default_factory=dict)
 
 
 def family(name):
@@ -92,8 +97,149 @@ def make(lay, m=None, geo=None):
             if sides:
                 lk.left = round(max(median(a for a, b in sides), 0), 1)
                 lk.right = round(max(median(b for a, b in sides), 0), 1)
+            elif lk.align != "center":
+                lk.left, lk.right = 0, 0
         looks[st] = lk
-    return Typeset(looks)
+    front = plan(m, every, looks, lay, geo) if m else {}
+    if front:
+        for st in FRONT:
+            lk = looks.setdefault(st, Look())
+            lk.before, lk.after = 0, 0
+    return Typeset(looks, front)
+
+
+def metric(lk, looks):
+    n = looks["Normal"]
+    size = lk.size or n.size
+    a, d = METRICS.get(lk.font or n.font, METRICS["Cambria"])
+    return max(lk.leading or n.leading, (a + d) * size), d * size
+
+
+def plan(m, every, looks, lay, geo):
+    metas = [e for e in m.elements if e.parent == -1 and e.kind in ("title", "author", "date", "abstract")]
+    if not any(e.kind == "title" for e in metas) or any(e.id not in every for e in metas if e.kind != "abstract"):
+        return {}
+    if any(every[e.id].first <= 0 or every[e.id].boxes[0].page != 1 for e in metas if e.kind != "abstract"):
+        return {}
+    style = {"title": "Title", "author": "Author", "date": "Date"}
+    word = {}
+
+    def put(e, st):
+        word[e.id] = (st, *metric(looks.get(st, Look()), looks))
+
+    def bottom(e):
+        if e.id in word:
+            return e.last + word[e.id][2]
+        if e.last > 0:
+            return e.last + metric(looks["Normal"], looks)[1]
+        return max(b.y1 for b in e.boxes if b.page == 1)
+
+    def before(e, y):
+        h, d = word[e.id][1:]
+        return round(max(e.first - (h - d) - y, 0), 1)
+
+    out = {"authors": {}}
+    authors = [e for e in metas if e.kind == "author"]
+    for e in metas:
+        if e.kind in style:
+            put(e, style[e.kind])
+    title = next((e for e in metas if e.kind == "title"), None)
+    if title:
+        out["title"] = before(title, lay.top)
+    rows = grid(authors)
+    prev = bottom(title) if title else lay.top
+    for row in rows:
+        low = prev
+        for cell in row:
+            y = prev
+            for e in cell:
+                out["authors"][authors.index(e)] = before(e, y)
+                y = bottom(e)
+            low = max(low, y)
+        prev = low
+    if any(len(row) > 1 for row in rows):
+        out["rows"] = [[edges_of(cell, row, lay) + ([authors.index(e) for e in cell],) for cell in row] for row in rows]
+    date = next((e for e in metas if e.kind == "date"), None)
+    if date:
+        out["date"] = before(date, prev)
+        prev = bottom(date)
+
+    def start(x):
+        q = above(x, every)
+        return bottom(q) if q and top(q, every).kind not in META else prev
+
+    ab = next((e for e in metas if e.kind == "abstract"), None)
+    kids = [every[k.id] for k in m.elements if ab and k.parent == ab.id and k.id in every and every[k.id].first > 0]
+    if ab and ab.id in every and kids and every[ab.id].boxes[0].page == kids[0].boxes[0].page == 1:
+        a, first = every[ab.id], kids[0]
+        label = a.found.strip()
+        put(first, "Abstract")
+        if label and len(label) <= 30 and a.own:
+            looks["AbstractTitle"] = Look(font=family(a.font) or looks["Normal"].font, size=half(a.size), bold=bool(BOLD.search(a.font)),
+                                          italic=bool(ITALIC.search(a.font)), align=align([SimpleNamespace(boxes=[a.own], size=a.size)], lay, geo),
+                                          leading=round(lay.leading * a.size / lay.size, 2))
+            if abs(first.first - a.first) < 1:
+                out["label"] = (label, True, 0)
+                out["abstract"] = before(first, start(a))
+            else:
+                put(a, "AbstractTitle")
+                out["label"] = (label, False, before(a, start(a)))
+                out["abstract"] = before(first, a.first + word[a.id][2])
+        else:
+            out["abstract"] = before(first, start(first))
+        for k in kids[1:]:
+            put(k, "Abstract")
+        prev = bottom(kids[-1])
+    nxt = next((e for e in m.elements if e.parent == -1 and e.kind not in META and e.style and e.id in every and every[e.id].first > 0), None)
+    if nxt:
+        put(nxt, nxt.style)
+        out["next"] = before(nxt, start(nxt))
+    return out
+
+
+def grid(authors):
+    cells = []
+    for e in authors:
+        b = e.boxes[0]
+        for cell in cells:
+            c = cell[-1].boxes[0]
+            if min(b.x1, c.x1) - max(b.x0, c.x0) > 0.5 * min(b.x1 - b.x0, c.x1 - c.x0) and 0 <= b.y0 - c.y1 < 1.5 * e.size:
+                cell.append(e)
+                break
+        else:
+            cells.append([e])
+    rows = []
+    for cell in sorted(cells, key=lambda c: c[0].boxes[0].y0):
+        top, low = cell[0].boxes[0].y0, cell[-1].boxes[0].y1
+        if rows and top < max(c[-1].boxes[0].y1 for c in rows[-1]):
+            rows[-1].append(cell)
+        else:
+            rows.append([cell])
+    return [sorted(row, key=lambda c: c[0].boxes[0].x0) for row in rows]
+
+
+def edges_of(cell, row, lay):
+    mid = [(min(e.boxes[0].x0 for e in c) + max(e.boxes[0].x1 for e in c)) / 2 for c in row]
+    i = row.index(cell)
+    if len(row) == 1:
+        return lay.left, lay.left + lay.text_width
+    lo = (mid[i - 1] + mid[i]) / 2 if i > 0 else None
+    hi = (mid[i] + mid[i + 1]) / 2 if i + 1 < len(row) else None
+    lo = lo if lo is not None else 2 * mid[i] - hi
+    hi = hi if hi is not None else 2 * mid[i] - lo
+    return round(lo, 1), round(hi, 1)
+
+
+def above(e, every):
+    b = e.boxes[0]
+    best = None
+    for f in every.values():
+        if f is e or under(f, e, every) or under(e, f, every):
+            continue
+        for c in f.boxes:
+            if c.page == b.page and c.x1 > b.x0 and c.x0 < b.x1 and c.y1 <= b.y0 + 0.5 and (best is None or c.y1 > best[0]):
+                best = (c.y1, f)
+    return best[1] if best else None
 
 
 def top(e, every):
@@ -127,7 +273,7 @@ def align(es, lay, geo, loose=False):
     for e in es:
         b = e.boxes[0]
         a, z = edges(b, lay, geo)
-        if a > 6 and z > 6 and (loose or abs(a - z) <= 3 + 0.2 * (a + z)):
+        if a > 6 and z > 6 and (loose or abs(a - z) <= 3 + 0.2 * (a + z)) or loose and abs(a - z) <= 3:
             votes["center"] += 1
         elif lines(b, e.size) > 1 and z < 3:
             votes["both"] += 1

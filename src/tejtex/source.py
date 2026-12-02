@@ -1,6 +1,9 @@
+import os
 import re
 import secrets
+import time
 from bisect import bisect_right
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from .errors import Exit, TejtexError
@@ -9,6 +12,7 @@ CS = re.compile(r"\\([A-Za-z@]+\*?|.)", re.S)
 ARG = re.compile(r"\s*\{([^{}]*)\}")
 OPTARG = re.compile(r"\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 VERB = {"verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment"}
 SHIM = "\\providecommand{\\IEEEauthorblockN}[1]{#1}\\providecommand{\\IEEEauthorblockA}[1]{\\\\ #1}\n"
 
@@ -193,6 +197,11 @@ class Source:
         self.add(self.mark(info), None, 0)
 
 
+def today():
+    d = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH") or time.time()))
+    return "\\providecommand{\\today}{%s %d, %d}\n" % (MONTHS[d.month - 1], d.day, d.year)
+
+
 def load(src, root, cfg, rep):
     if not root.is_dir():
         raise TejtexError(f"project root not found: {root}", Exit.FILE)
@@ -204,6 +213,7 @@ def load(src, root, cfg, rep):
         raise TejtexError(f"cannot read {src} as UTF-8 text", Exit.FILE)
     s = Source(root, cfg, rep)
     r = p.relative_to(root).as_posix()
+    s.add(today(), None, 0)
     s.expand(text, r, 0, [r])
     s.text = "".join(s.parts)
     s.starts = [x[0] for x in s.segs]

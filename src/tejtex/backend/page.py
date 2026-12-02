@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 from docx.enum.section import WD_SECTION_START
+from docx.enum.text import WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
@@ -44,7 +45,13 @@ def cols(sect, n, gap):
 def split(d):
     body = d.element.body
     kids = [k for k in body if k.tag != qn("w:sectPr")]
-    p = kids[-1] if kids and kids[-1].tag == qn("w:p") else d.add_paragraph()._p
+    if kids and kids[-1].tag == qn("w:p"):
+        p = kids[-1]
+    else:
+        q = d.add_paragraph()
+        q.paragraph_format.line_spacing = Pt(1)
+        q.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+        p = q._p
     s = deepcopy(body.sectPr)
     cols(s, 1, 0)
     p.get_or_add_pPr().insert_element_before(s, "w:pPrChange")

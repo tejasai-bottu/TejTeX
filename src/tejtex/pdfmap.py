@@ -49,6 +49,9 @@ class Element:
     style: str = ""
     font: str = ""
     size: float = 0.0
+    first: float = 0.0
+    last: float = 0.0
+    own: Box = None
 
 
 @dataclass
@@ -1145,10 +1148,14 @@ class Mapper:
             e.boxes = self.cluster(self.fragments(gs) + ex, tree(e.id))
             if gs:
                 e.order = min(gs)
+                ys = sorted((self.lines[self.gline[g]].page, self.lines[self.gline[g]].y) for g in gs)
+                e.first, e.last = ys[0][1], ys[-1][1]
             elif ex:
                 e.order = self.first_after(ex[0])
             mine = sorted(own.get(e.id, []))
             e.found = short(self.text_of(mine), 80)
+            if mine:
+                e.own = self.glyph_box([g for g in mine if self.gline[g] == self.gline[mine[0]]])
             ws = [g for g in mine if word(self.gl[g].text)] or mine
             if ws:
                 e.font, e.size = Counter((self.gl[g].font, round(self.gl[g].size, 1)) for g in ws).most_common(1)[0][0]

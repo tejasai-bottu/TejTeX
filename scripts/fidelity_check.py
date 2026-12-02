@@ -22,6 +22,9 @@ TEXT = {"title", "author", "heading", "paragraph", "list-item", "theorem", "capt
 LOST = {"placeholder", "tikz"}
 MATH = {"math", "equation"}
 BLOCKS = {"paragraph", "heading", "caption", "bib-entry", "code"}
+TITLE = {"title", "author", "date"}
+FLOATS = {"figure", "table"}
+MAIN = ["visual difference", "same size", "same lines", "left aligned", "same page", "in place"]
 
 
 def source(p):
@@ -136,6 +139,44 @@ def rows(e, r):
     return sum(max(round((x.y1 - x.y0 - e.size) / (r * e.size)) + 1, 1) for x in e.boxes)
 
 
+def block(m):
+    bs = [x for e in m.els if e.parent == -1 and e.kind in TITLE and e.status in ("mapped", "partial") for x in e.boxes if x.page == 1]
+    return (min(x.y0 for x in bs), max(x.y1 for x in bs)) if bs else None
+
+
+def regions(a, b):
+    out = {"title top": None, "title height": None, "title height docx": None, "body dy": None,
+           "floats": 0, "floats in place": None, "footnotes": 0, "footnotes at foot": None}
+    x, y = block(a), block(b)
+    if x and y:
+        out["title top"] = y[0] - x[0]
+        out["title height"], out["title height docx"] = x[1] - x[0], y[1] - y[0]
+    dys = []
+    floats = feet = fine = low = 0
+    for e in a.els:
+        if e.status != "mapped" or not e.boxes or e.id >= len(b.els):
+            continue
+        f = b.els[e.id]
+        seen = f.status in ("mapped", "partial") and f.boxes
+        u, v = e.boxes[0], f.boxes[0] if seen else None
+        if e.parent == -1 and e.kind in ("heading", "paragraph") and seen and u.page == v.page == 1 and abs(u.x0 - v.x0) <= NEAR:
+            dys.append(v.y0 - u.y0)
+        if e.kind in FLOATS:
+            floats += 1
+            fine += bool(seen and u.page == v.page and abs(u.x0 - v.x0) <= 20 and abs(u.y0 - v.y0) <= 20)
+        if e.kind == "footnote":
+            feet += 1
+            low += bool(seen and u.page == v.page and v.y0 > 0.6 * b.lay.height)
+    if dys:
+        out["body dy"] = median(dys)
+    out["floats"], out["footnotes"] = floats, feet
+    if floats:
+        out["floats in place"] = 100 * fine / floats
+    if feet:
+        out["footnotes at foot"] = 100 * low / feet
+    return out
+
+
 def check(p, how, out, work):
     src = source(p)
     d = Path(work) / p["name"]
@@ -168,7 +209,7 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **looks(a, b), **editable(a, docx),
+        **places(a, b), **looks(a, b), **regions(a, b), **editable(a, docx),
     }
 
 
@@ -177,6 +218,37 @@ def table(rows):
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         out.append(f"| {r['name']} | {r['class']} | {r['pages']}/{r['pages docx']} | {'same' if r['page size'] else 'differs'} | {r['visual difference']:.1f}% | {r['left aligned']:.1f}% | {r['same page']:.1f}% | {r['in place']:.1f}% | {r['same size']:.1f}% | {r['same lines']:.1f}% | {r['native']:.1f}% | {r['tex source']:.1f}% | {r['not converted']:.1f}% | {r['missing']:.1f}% |")
+    return "\n".join(out)
+
+
+def num(x, unit=""):
+    return "–" if x is None else f"{x:.1f}{unit}"
+
+
+def parts(rows):
+    head = ["paper", "title top (Word − PDF)", "title height PDF/Word", "body dy", "floats in place", "footnotes at foot"]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        fl = f"{num(r['floats in place'], '%')} of {r['floats']}" if r["floats"] else "–"
+        ft = f"{num(r['footnotes at foot'], '%')} of {r['footnotes']}" if r["footnotes"] else "–"
+        out.append(f"| {r['name']} | {num(r['title top'], ' pt')} | {num(r['title height'])}/{num(r['title height docx'])} pt | {num(r['body dy'], ' pt')} | {fl} | {ft} |")
+    return "\n".join(out)
+
+
+def against(rows, base):
+    old = {r["name"]: r for r in base}
+    head = ["paper", "pages PDF/DOCX"] + MAIN
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        o = old.get(r["name"])
+        if o is None:
+            continue
+        cells = [f"{o[k]:.1f} → {r[k]:.1f}%" for k in MAIN]
+        out.append(f"| {r['name']} | {o['pages']}/{o['pages docx']} → {r['pages']}/{r['pages docx']} | " + " | ".join(cells) + " |")
+    both = [r for r in rows if r["name"] in old]
+    if both:
+        cells = [f"{sum(old[r['name']][k] for r in both) / len(both):.1f} → {sum(r[k] for r in both) / len(both):.1f}%" for k in MAIN]
+        out.append("| mean | | " + " | ".join(cells) + " |")
     return "\n".join(out)
 
 
@@ -190,6 +262,7 @@ def main():
     ap.add_argument("--plain", action="store_true", help="keep the template's styles, as before Phase 7.3")
     ap.add_argument("--cm", help="Word font for Computer Modern and Latin Modern")
     ap.add_argument("--libertine", help="Word font for Linux Libertine")
+    ap.add_argument("--baseline", help="JSON of an earlier run to compare with, paper by paper")
     args = ap.parse_args()
     if args.template:
         build.geometry.make = lambda *a: None
@@ -218,6 +291,11 @@ def main():
     if args.json:
         Path(args.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")
     print(table(rows))
+    print()
+    print(parts(rows))
+    if args.baseline:
+        print()
+        print(against(rows, json.loads(Path(args.baseline).read_text(encoding="utf-8-sig"))))
 
 
 if __name__ == "__main__":
