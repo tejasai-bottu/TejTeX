@@ -603,3 +603,12 @@ Against the Phase 7.1 baseline (Word, before any Phase 7 change): mean visual di
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 641 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 648 passed, 1 skipped (symlinks), 32 min |
+| GitHub Actions run 46966049487, commit `23cc939` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## Phase 7 closed
+
+Kiran, 2 December 2026: Phase 7 is complete enough to move forward. Not forcing column breaks in two-column papers was right: doubling REVTeX's pages would have been a false improvement in line locking at the cost of document fidelity. The REVTeX and ACM regressions of 7.6 show excess height that locking exposes (mathematics as TeX source, run-in headings, float positions), not wrong line breaks. Scope boundaries kept:
+
+- Phase 8: native Word equations. Its main test is whether native equations reduce paragraph-height mismatches and improve line and page fidelity (same lines, same line text, same page, the paragraphs F06 leaves unlocked), not only whether equations become editable. Baseline: [corpus/fidelity/7.6-word.json](../corpus/fidelity/7.6-word.json).
+- Phase 9: float placement and complex structures (D01–D05, A06).
+- Later: two-column column and page locking (F07), once floats are positioned as in the PDF.
