@@ -41,6 +41,9 @@ class Writer:
         lab = ts.front.get("label") if ts else None
         if lab and not lab[1]:
             doc.ctx.styles.use("AbstractTitle")
+        self.detail = bool(ts and "AuthorDetail" in ts.looks and doc.meta.authors)
+        if self.detail:
+            doc.ctx.styles.use("AuthorDetail")
         self.st = ensure(self.d, doc.ctx.styles)
         if ts:
             fit(self.st, ts)
@@ -394,7 +397,13 @@ class Writer:
 
     def line(self, style, items):
         p = self.para("", style)
-        self.inlines(p, items)
+        k = next((i for i, x in enumerate(items) if isinstance(x, Break)), len(items)) if style == "Author" and self.detail else len(items)
+        self.inlines(p, items[:k])
+        n = len(p.runs)
+        self.inlines(p, items[k:])
+        for r in p.runs[n:]:
+            if r._r.rPr is None or r._r.rPr.rStyle is None:
+                r.style = self.st["AuthorDetail"]
         return p
 
     def space(self, p, x):
@@ -498,7 +507,8 @@ class Writer:
             if x is not None:
                 ps = [p for p in self.d.element.body if p.tag == qn("w:p") and p not in old]
                 if ps:
-                    self.space(ps[0], x)
+                    if ps[0].style == x[0]:
+                        self.space(ps[0], x[1])
                     x = None
         self.notes()
         if self.pending:

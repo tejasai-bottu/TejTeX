@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import PANDOC_VERSION, caps, normalize, source, tree
+from . import PANDOC_VERSION, caps, front, normalize, source, tree
 from .diag import Report
 from .errors import Exit, TejtexError
 
@@ -262,6 +262,10 @@ def scan(s, msgs, rep):
     return spans
 
 
+def inside(off, spans):
+    return off is not None and any(a <= off <= b for a, b, _ in spans)
+
+
 def apply(text, spans):
     out = []
     last = 0
@@ -282,7 +286,10 @@ def read(src, cfg):
     rep = Report()
     s = source.load(src, root.resolve(), cfg, rep)
     ast, msgs = run(s.text, cfg)
-    spans = scan(s, msgs, rep) + items(s)
+    fs = front.spans(s)
+    starts = line_starts(s.text)
+    msgs = [m for m in msgs if not inside(offset(starts, m.get("line"), m.get("column"), len(s.text)), fs)]
+    spans = fs + [x for x in scan(s, msgs, rep) + items(s) if not inside(x[0], fs)]
     if spans:
         ast, _ = run(apply(s.text, spans), cfg)
     normalize.run(ast, s, rep)

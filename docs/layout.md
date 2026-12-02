@@ -105,3 +105,15 @@ Cambria and Times New Roman are about 5% narrower than Computer Modern and 1% na
 
 The spaces are written on the title-block paragraphs; the styles keep fonts, sizes and alignment and no spacing of their own. Without a measured layout, without a title in the PDF's first page, or with `tejtex compile`, the title block is written as before.
 
+### Publisher front matter
+
+Before Pandoc reads the source, `tejtex.front` rewrites the front-matter commands of four classes into what Pandoc understands; the user's files are not changed (the rewrite works on TejTeX's own copy of the text, like every other placeholder):
+
+| Class | What the PDF prints | What the DOCX gets |
+|---|---|---|
+| acmart | author blocks with institution, "city, state, country" and e-mail; `\authornote` as a footnote; "CCS Concepts" (`\ccsdesc`, grouped by top concept, weights 500/300/100 as bold/italic/plain); "Keywords"; the teaser figure; "Acknowledgments" | one author entry per affiliation block, lines in acmart's order; *CCS Concepts* and *Keywords* as unnumbered headings with their text; the teaser as a figure; `CCSXML` and `\orcid` dropped (they print nothing) |
+| revtex4-2 | authors grouped by affiliation ("A and B", "A, B, and C"), several affiliations joined with "and", "(X Collaboration)", author notes (`\altaffiliation` "Also at …", `\email`, `\homepage`) as footnotes, a title note, "(Dated: …)", "Acknowledgments" | the same groups and lines; the notes as footnotes; `\preprint` dropped (not printed in reprint mode) |
+| IEEEtran | "Index Terms—…" after the abstract, memberships after the names, the drop-cap first word | the keywords as a second abstract paragraph with a run-in "Index Terms—"; `\IEEEmembership` in italics; `\IEEEPARstart{T}{his}` as "T" + small-capital "his" |
+| elsarticle | "Graphical Abstract" and "Highlights" pages, "Keywords:", authors and affiliations (keyval or plain) | unnumbered headings *Graphical Abstract* and *Highlights* with their content, "Keywords:" before the keywords (`\sep` as commas), authors with their non-empty affiliation fields |
+
+Author blocks whose first line is set in a different size or shape than the rest (names 12 pt, affiliations 10 pt in acmart; IEEE affiliations in italics) get the measured name look in the *Author* style and the rest of each block in the character style *Author Detail*.

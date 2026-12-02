@@ -93,15 +93,28 @@ def make(lay, m=None, geo=None):
             lk.before = round(max(median(above) - gap, 0), 1) if above else None
             lk.after = round(max(median(below) - gap, 0), 1) if below else None
         if st in INDENTED:
-            sides = [edges(e.boxes[0], lay, geo) for e in es if lines(e.boxes[0], size) > 1]
+            many = [e for e in es if lines(e.boxes[0], size) > 1]
+            sides = [edges(e.boxes[0], lay, geo) for e in many]
             if sides:
                 lk.left = round(max(median(a for a, b in sides), 0), 1)
                 lk.right = round(max(median(b for a, b in sides), 0), 1)
+            firsts = [e.own.x0 - e.boxes[0].x0 for e in many if e.own and e.own.page == e.boxes[0].page]
+            if firsts:
+                lk.indent = round(median(firsts), 1)
             elif lk.align != "center":
                 lk.left, lk.right = 0, 0
         looks[st] = lk
+    names = Counter((e.first_font, e.first_size) for e in els if e.style == "Author" and e.first_size > 0)
+    if names:
+        font, size = names.most_common(1)[0][0]
+        lk = looks["Author"]
+        head = Look(font=family(font) or body, size=half(size), bold=bool(BOLD.search(font)), italic=bool(ITALIC.search(font)), align=lk.align)
+        if (head.size, head.bold, head.italic) != (lk.size, lk.bold, lk.italic):
+            looks["AuthorDetail"] = Look(font=lk.font, size=lk.size, bold=lk.bold, italic=lk.italic)
+            head.leading = lk.leading or lay.leading
+            looks["Author"] = head
     front = plan(m, every, looks, lay, geo) if m else {}
-    if front:
+    if "title" in front:
         for st in FRONT:
             lk = looks.setdefault(st, Look())
             lk.before, lk.after = 0, 0
@@ -117,10 +130,19 @@ def metric(lk, looks):
 
 def plan(m, every, looks, lay, geo):
     metas = [e for e in m.elements if e.parent == -1 and e.kind in ("title", "author", "date", "abstract")]
-    if not any(e.kind == "title" for e in metas) or any(e.id not in every for e in metas if e.kind != "abstract"):
-        return {}
-    if any(every[e.id].first <= 0 or every[e.id].boxes[0].page != 1 for e in metas if e.kind != "abstract"):
-        return {}
+    ab = next((e for e in metas if e.kind == "abstract"), None)
+    kids = [every[k.id] for k in m.elements if ab and k.parent == ab.id and k.id in every and every[k.id].first > 0]
+    label = None
+    if ab and ab.id in every and kids:
+        a = every[ab.id]
+        if a.found.strip() and len(a.found.strip()) <= 30 and a.own:
+            label = (a.found.strip(), abs(kids[0].first - a.first) < 1)
+            looks["AbstractTitle"] = Look(font=family(a.font) or looks["Normal"].font, size=half(a.size), bold=bool(BOLD.search(a.font)),
+                                          italic=bool(ITALIC.search(a.font)), align=align([SimpleNamespace(boxes=[a.own], size=a.size)], lay, geo),
+                                          leading=round(lay.leading * a.size / lay.size, 2))
+    if not any(e.kind == "title" for e in metas) or any(e.id not in every for e in metas if e.kind != "abstract") or \
+            any(every[e.id].first <= 0 or every[e.id].boxes[0].page != 1 for e in metas if e.kind != "abstract"):
+        return {"label": label + (None,)} if label else {}
     style = {"title": "Title", "author": "Author", "date": "Date"}
     word = {}
 
@@ -168,50 +190,35 @@ def plan(m, every, looks, lay, geo):
         q = above(x, every)
         return bottom(q) if q and top(q, every).kind not in META else prev
 
-    ab = next((e for e in metas if e.kind == "abstract"), None)
-    kids = [every[k.id] for k in m.elements if ab and k.parent == ab.id and k.id in every and every[k.id].first > 0]
+    if label:
+        out["label"] = label + (None,)
     if ab and ab.id in every and kids and every[ab.id].boxes[0].page == kids[0].boxes[0].page == 1:
         a, first = every[ab.id], kids[0]
-        label = a.found.strip()
         put(first, "Abstract")
-        if label and len(label) <= 30 and a.own:
-            looks["AbstractTitle"] = Look(font=family(a.font) or looks["Normal"].font, size=half(a.size), bold=bool(BOLD.search(a.font)),
-                                          italic=bool(ITALIC.search(a.font)), align=align([SimpleNamespace(boxes=[a.own], size=a.size)], lay, geo),
-                                          leading=round(lay.leading * a.size / lay.size, 2))
-            if abs(first.first - a.first) < 1:
-                out["label"] = (label, True, 0)
-                out["abstract"] = before(first, start(a))
-            else:
-                put(a, "AbstractTitle")
-                out["label"] = (label, False, before(a, start(a)))
-                out["abstract"] = before(first, a.first + word[a.id][2])
+        if label and label[1]:
+            out["label"] = label + (0,)
+            out["abstract"] = before(first, start(a))
+        elif label:
+            put(a, "AbstractTitle")
+            out["label"] = label + (before(a, start(a)),)
+            out["abstract"] = before(first, a.first + word[a.id][2])
         else:
             out["abstract"] = before(first, start(first))
         for k in kids[1:]:
             put(k, "Abstract")
         prev = bottom(kids[-1])
-    nxt = next((e for e in m.elements if e.parent == -1 and e.kind not in META and e.style and e.id in every and every[e.id].first > 0), None)
-    if nxt:
+    nxt = next((e for e in m.elements if e.parent == -1 and e.kind not in META and e.style), None)
+    if nxt and nxt.id in every and nxt.first > 0:
         put(nxt, nxt.style)
-        out["next"] = before(nxt, start(nxt))
+        out["next"] = (nxt.style, before(nxt, start(nxt)))
     return out
 
 
 def grid(authors):
-    cells = []
-    for e in authors:
-        b = e.boxes[0]
-        for cell in cells:
-            c = cell[-1].boxes[0]
-            if min(b.x1, c.x1) - max(b.x0, c.x0) > 0.5 * min(b.x1 - b.x0, c.x1 - c.x0) and 0 <= b.y0 - c.y1 < 1.5 * e.size:
-                cell.append(e)
-                break
-        else:
-            cells.append([e])
+    cells = [[e] for e in authors]
     rows = []
     for cell in sorted(cells, key=lambda c: c[0].boxes[0].y0):
-        top, low = cell[0].boxes[0].y0, cell[-1].boxes[0].y1
-        if rows and top < max(c[-1].boxes[0].y1 for c in rows[-1]):
+        if rows and cell[0].boxes[0].y0 < max(c[-1].boxes[0].y1 for c in rows[-1]):
             rows[-1].append(cell)
         else:
             rows.append([cell])

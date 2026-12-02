@@ -52,6 +52,8 @@ class Element:
     first: float = 0.0
     last: float = 0.0
     own: Box = None
+    first_font: str = ""
+    first_size: float = 0.0
 
 
 @dataclass
@@ -1159,6 +1161,7 @@ class Mapper:
             ws = [g for g in mine if word(self.gl[g].text)] or mine
             if ws:
                 e.font, e.size = Counter((self.gl[g].font, round(self.gl[g].size, 1)) for g in ws).most_common(1)[0][0]
+                e.first_font, e.first_size = self.gl[ws[0]].font, round(self.gl[ws[0]].size, 1)
         for e in sorted(self.els, key=lambda e: -self.depth(e)):
             self.judge(e, own, kids, atoms)
 

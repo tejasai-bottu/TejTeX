@@ -338,3 +338,75 @@ The Word PDFs were read back as text and the overlays viewed (twocol-tables, iee
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 610 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 617 passed, 1 skipped (symlinks), 26 min |
+| GitHub Actions run 46782206055, commit `5f2ca03` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## 7.4.2 Publisher front matter
+
+Date: 1 December 2026.
+
+### What was built
+
+- `tejtex.front`: before Pandoc reads the source, the front-matter commands of acmart, REVTeX, IEEEtran and elsarticle are rewritten on TejTeX's copy of the text into commands Pandoc understands (table in [layout.md](layout.md#publisher-front-matter)). The user's files are not touched; commands inside `verbatim`-like environments are left alone; the placeholders and "not supported" warnings for these commands are gone.
+  - **acmart:** one author entry per affiliation block (names, e-mails, institution, "city, state, country" in acmart's order), `\authornote` as a footnote, *CCS Concepts* (grouped by top concept; weights as bold/italic/plain) and *Keywords* as unnumbered headings, the teaser as a figure, *Acknowledgments*; `CCSXML` and `\orcid` dropped because they print nothing.
+  - **REVTeX:** authors grouped by affiliation ("A and B", "A, B, and C"), several affiliations joined with "and", "(X Collaboration)", `\altaffiliation`, `\email`, `\homepage` and the title's `\thanks` as footnotes, "(Dated: …)", *Acknowledgments*; `\preprint` dropped (not printed in reprint mode).
+  - **IEEEtran:** "Index Terms—…" as a second abstract paragraph, `\IEEEmembership` in italics, `\IEEEPARstart{T}{his}` as the word "This", `\markboth` removed from the body (running heads are 7.5).
+  - **elsarticle:** *Graphical Abstract* and *Highlights* headings with their content, "Abstract" and "Keywords:" labels, `\sep` as commas, authors with their non-empty affiliation fields.
+- **Author Detail.** When the first line of the author blocks (the names) has another size or shape than the rest, *Author* gets the name look and the rest of each block the new character style *Author Detail* (acmart: names 12 pt, affiliations 10 pt).
+- Every author block is one table cell; blocks form rows where the PDF has them (ACM: 3/3/2).
+- Abstract labels are written even when the title is not on page 1; abstracts get their measured first-line indent; the measured space for the first body paragraph is applied only when the first paragraph has the measured style (a leftover placeholder paragraph no longer takes it).
+
+### Validation (Word 16.0, all twelve papers)
+
+| Paper | Visual difference 7.3 / 7.4.1 → 7.4.2 | Same size 7.4.1 → 7.4.2 | Same lines 7.4.1 → 7.4.2 | Same page 7.4.1 → 7.4.2 | In place 7.4.1 → 7.4.2 | Native 7.4.1 → 7.4.2 | Missing 7.4.1 → 7.4.2 |
+|---|---|---|---|---|---|---|---|
+| math-article | 81.7 / 77.5 → 77.6% | 100.0 → 100.0% | 30.0 → 30.0% | 73.9 → 73.9% | 0.0 → 0.0% | 58.7 → 58.7% | 0.0 → 0.0% |
+| twocol-tables | 83.6 / 79.3 → 79.3% | 94.4 → 94.4% | 100.0 → 100.0% | 69.5 → 69.5% | 4.9 → 4.9% | 91.2 → 91.2% | 3.5 → 3.5% |
+| tikz-figures | 90.1 / 81.0 → 81.0% | 84.6 → 84.6% | 72.7 → 72.7% | 92.3 → 92.3% | 23.1 → 23.1% | 84.1 → 84.1% | 0.0 → 0.0% |
+| report-structure | 98.3 / 93.1 → 93.1% | 96.8 → 96.8% | 92.1 → 92.1% | 3.2 → 3.2% | 1.6 → 1.6% | 82.2 → 82.2% | 0.4 → 0.4% |
+| custom-packages | 88.4 / 73.4 → 73.4% | 100.0 → 100.0% | 77.8 → 77.8% | 60.9 → 60.9% | 13.0 → 13.0% | 85.6 → 85.6% | 3.9 → 3.9% |
+| xelatex-unicode | 89.0 / 40.6 → 40.6% | 100.0 → 100.0% | 100.0 → 100.0% | 100.0 → 100.0% | 55.6 → 55.6% | 88.7 → 88.7% | 0.0 → 0.0% |
+| lualatex-twocol | 54.1 / 39.7 → 39.7% | 96.2 → 96.2% | 88.9 → 88.9% | 100.0 → 100.0% | 16.7 → 16.7% | 88.9 → 88.9% | 0.0 → 0.0% |
+| ieee-conference | 54.6 / 34.4 → 34.2% | 100.0 → 100.0% | 100.0 → 100.0% | 100.0 → 100.0% | 5.3 → 5.3% | 100.0 → 100.0% | 0.0 → 0.0% |
+| ieee-journal | 58.8 / 52.4 → 54.3% | 84.6 → 88.5% | 91.7 → 95.8% | 100.0 → 100.0% | 3.4 → 13.8% | 83.2 → 84.2% | 3.1 → 15.8% |
+| elsevier-article | 98.1 / 98.0 → 97.4% | 100.0 → 93.5% | 100.0 → 100.0% | 0.0 → 3.2% | 0.0 → 0.0% | 70.1 → 75.8% | 6.7 → 1.0% |
+| aps-revtex | 48.9 / 48.9 → 48.6% | 93.8 → 92.7% | 71.5 → 73.1% | 46.5 → 46.6% | 1.2 → 0.8% | 87.9 → 89.6% | 8.7 → 7.0% |
+| acm-sigconf | 39.6 / 45.5 → 44.0% | 100.0 → 99.5% | 84.0 → 85.3% | 82.6 → 71.5% | 0.0 → 0.0% | 87.7 → 90.0% | 10.8 → 8.5% |
+| mean | 73.8 / 63.7 → 63.6% | 95.9 → 95.5% | 84.1 → 84.6% | 69.1 → 68.4% | 10.4 → 11.2% | 84.0 → 84.9% | 3.1 → 3.3% |
+
+
+Only the four publisher papers change (the others are identical to 7.4.1, as they should be):
+
+- **acm-sigconf** (45.5 → 44.0%): the title and the 3/3/2 grid of author blocks, now with institutions, places and e-mails, are where the PDF has them (each block within 1–5 pt; title-block height 216.8 pt in the PDF, 218.1 pt in Word); CCS Concepts and Keywords follow the abstract; 2.3% more of the PDF's text is accounted for. Still 4.4 points worse than 7.3 (39.6%): the teaser figure, which LaTeX puts across the page between the authors and the abstract, is a float that Word places after the keywords, so the abstract and the first column are 145 pt higher (body dy −144.5 pt; Phase 9); the ACM Reference Format, copyright and permission blocks are not generated (A03, open).
+- **aps-revtex** (48.9 → 48.6%): the title block reproduces the PDF line for line (four author groups, affiliations joined with "and", collaborations, "(Dated: December 1, 2026)"); the four author notes and the title note are footnotes (at the end of the document until 7.5). The first-column headings and paragraphs below the abstract are 6–20 pt from their PDF places (body dy was +73.5 pt in 7.4.1, from the placeholder lines); the page-1 median of −86 pt also includes second-column elements.
+- **ieee-journal** (52.4 → 54.3%, 7.3: 58.8%; in place 3.4 → 13.8%): memberships, the "Index Terms—" keywords in the abstract's bold 9 pt, and the first word are now there; the `\markboth` placeholder line is gone. The element map does not locate the first paragraph, which LaTeX sets around a two-line drop cap, so its 166 glyphs count as missing (missing 3.1 → 15.8%) although the DOCX has the text (new gap E06).
+- **elsevier-article** (98.0 → 97.4%): "Graphical Abstract", "Highlights", "Abstract" and "Keywords:" are in the DOCX; missing text 6.7 → 1.0%. The class puts the graphical abstract and the highlights on their own pages before the title page; the DOCX has them after the abstract and without page breaks (7.6).
+
+### Checked in the Word output
+
+Read back from the Word PDFs and seen in the overlays (acm-sigconf and aps-revtex page 1):
+
+- acm-sigconf: every author block with institution, place and e-mail in acmart's order (`pdftotext -layout` of the Word PDF matches the LaTeX PDF's lines); "CCS Concepts" and "Keywords" with their text; no `<ccs2012>` text; "Acknowledgments".
+- aps-revtex: "Ann Author[†] and Second Author[‡] / Authors' institution and/or address / This line break forced with \\ / (MUSO Collaboration)", the Charlie Author group with "… forced and / Third institution …", "(Dated: December 1, 2026)", the footnotes "Also at Physics Department, XYZ University.", the e-mail and the homepage; "Acknowledgments".
+- ieee-journal: "Michael Shell, Member, IEEE, John Doe, Fellow, OSA, and Jane Doe, Life Fellow, IEEE"; "Index Terms—IEEE, IEEEtran, journal, LaTeX, paper, template."; "This demo file …"; no running-head line in the body.
+- elsevier-article: "Abstract", "Graphical Abstract", "Highlights" with its two items, "Keywords:".
+- No placeholder for any of the rewritten commands; every author is still an ordinary paragraph in an ordinary table cell, and the new headings are Word headings.
+
+The 7.4 results are kept in [corpus/fidelity/7.4-word.json](../corpus/fidelity/7.4-word.json) as the baseline for 7.5.
+
+### What remains open in the front matter
+
+- acmart: the ACM Reference Format paragraph, the copyright/permission block with conference, ISBN and DOI, `\received` dates, the second author's note mark (`\authornotemark`); small capitals of the "ABSTRACT" label (A03).
+- elsarticle: the order and the page breaks of the graphical-abstract and highlights pages (7.6); an affiliation whose fields are all empty prints ",,,,," in the PDF and nothing in the DOCX.
+- IEEE: the drop cap itself (a two-line initial would need a frame) and its paragraph in the element map (E06).
+- Class titles still missing: appendix labels ("Appendix A", "APPENDIX A") (A05, with F01 numbering).
+
+### Tests
+
+- `tests/test_front.py` (6, new): ACM author blocks, affiliations, e-mails, notes, CCS concepts with weights, keywords, `CCSXML`, teaser and acknowledgments (and nothing rewritten inside `verbatim`); REVTeX groups, name lists, affiliations with "and", collaborations, notes, title note, date and preprint; IEEE keywords in the abstract, memberships, `\IEEEPARstart`, `\markboth`; Elsevier titles, keywords, abstract label and affiliations; other classes untouched; a real Pandoc run of an acmart document has the author blocks in the document model, the CCS and keyword headings, and no placeholder.
+- `tests/test_typeset.py` (+3): author blocks form rows and get *Author Detail*; the first-body space only on the measured paragraph; the abstract's first-line indent.
+
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 619 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 626 passed, 1 skipped (symlinks), 21 min (a first run stopped at 45% without an error while the laptop was unattended; the second run completed) |

@@ -32,6 +32,7 @@ STYLES = [
     Style("Placeholder", "TejTeX Placeholder", "paragraph", "Normal"),
     Style("Hyperlink", "Hyperlink", "character"),
     Style("VerbatimChar", "Verbatim Char", "character"),
+    Style("AuthorDetail", "Author Detail", "character"),
     Style("FootnoteReference", "footnote reference", "character"),
     Style("PlaceholderChar", "TejTeX Placeholder Char", "character"),
     Style("TableNormal", "Normal Table", "table"),

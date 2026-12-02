@@ -28,7 +28,7 @@ def box(page, x0, y0, x1, y1):
 
 def el(i, style, font, size, b, kind="paragraph", parent=-1, text="some words here"):
     return SimpleNamespace(id=i, kind=kind, style=style, font=font, size=size, status="mapped", boxes=[b], found=text, parent=parent,
-                           first=b.y0 + 0.8 * size, last=b.y1 - 0.2 * size, own=None)
+                           first=b.y0 + 0.8 * size, last=b.y1 - 0.2 * size, own=None, first_font=font, first_size=size)
 
 
 def test_fonts_map_to_installed_word_fonts():
@@ -214,7 +214,7 @@ def test_title_block_from_the_pdf_baselines():
     assert f["rows"] == [[(94.0, 306.0, [0]), (306.0, 518.0, [1])]]
     assert f["authors"][0] == f["authors"][1] > 0
     text, runin, gap = f["label"]
-    assert (text, runin) == ("Abstract", False) and gap > 0 and f["abstract"] > 0 and f["next"] > 0
+    assert (text, runin) == ("Abstract", False) and gap > 0 and f["abstract"] > 0 and f["next"][0] == "Heading1" and f["next"][1] > 0
     lab = t.looks["AbstractTitle"]
     assert (lab.bold, lab.align, lab.size) == (True, "center", 10.0)
     assert all((t.looks[s].before, t.looks[s].after) == (0, 0) for s in typeset.FRONT)
@@ -224,13 +224,13 @@ def test_title_block_from_the_pdf_baselines():
 def test_title_block_needs_every_title_element_on_page_one():
     m = front_map()
     m.elements[1].boxes = [box(2, 150, 140, 250, 166)]
-    assert make(lay(), m).front == {}
+    assert make(lay(), m).front == {"label": ("Abstract", False, None)}
     m = front_map()
     m.elements[4].boxes = [box(3, 130, 220, 482, 260)]
     f = make(lay(), m).front
-    assert "rows" in f and "label" not in f and "abstract" not in f
+    assert "rows" in f and f["label"] == ("Abstract", False, None) and "abstract" not in f
     m.elements = m.elements[1:]
-    assert make(lay(), m).front == {}
+    assert make(lay(), m).front == {"label": ("Abstract", False, None)}
 
 
 def test_docx_title_block_with_authors_side_by_side():
@@ -257,7 +257,16 @@ def test_docx_title_block_with_authors_side_by_side():
     label = kids[3]
     assert "".join(label.itertext()) == "Abstract" and label.find(f"{W}pPr/{W}pStyle").get(W + "val") == "AbstractTitle"
     head = kids[5]
-    assert "".join(head.itertext()).endswith("Intro") and head.find(f"{W}pPr/{W}spacing").get(W + "before") == str(round(t.front["next"] * 20))
+    assert "".join(head.itertext()).endswith("Intro") and head.find(f"{W}pPr/{W}spacing").get(W + "before") == str(round(t.front["next"][1] * 20))
+
+
+def test_first_body_space_only_on_the_measured_paragraph():
+    t = make(lay(), front_map())
+    meta = Meta(title=[TextRun("T")], authors=[[TextRun("A")], [TextRun("B")]], abstract=[Paragraph("Abstract", [TextRun("short")])])
+    data = backend.render(doc([Paragraph("BodyText", [TextRun("running head")]), Heading(1, [TextRun("Intro")], "Heading1", "1")], meta=meta), None, t)
+    ps = part(data, "word/document.xml").findall(f".//{W}p")
+    (p,) = [p for p in ps if "running head" in "".join(p.itertext())]
+    assert p.find(f"{W}pPr/{W}spacing") is None
 
 
 def test_run_in_abstract_label():
@@ -268,3 +277,23 @@ def test_run_in_abstract_label():
     (ab,) = [p for p in ps if "short" in "".join(p.itertext())]
     r = ab.find(f"{W}r")
     assert "".join(r.itertext()) == "Abstract" and r.find(f"{W}rPr/{W}b") is not None
+
+
+def test_author_blocks_form_rows_and_affiliations_get_their_own_size():
+    def au(i, b):
+        e = el(i, "Author", "CMR10", 10.0, b, "author")
+        e.first_font, e.first_size = "CMR12", 12.0
+        return e
+
+    m = SimpleNamespace(elements=[el(0, "Title", "CMR17", 17.2, box(1, 200, 100, 412, 117), "title"),
+                                  au(1, box(1, 100, 140, 200, 215)), au(2, box(1, 300, 140, 400, 180)), au(3, box(1, 100, 225, 200, 260))])
+    t = make(lay(), m)
+    assert [[ids for lo, hi, ids in row] for row in t.front["rows"]] == [[[0], [1]], [[2]]]
+    assert (t.looks["Author"].size, t.looks["AuthorDetail"].size) == (12.0, 10.0)
+
+
+def test_abstract_first_line_indent():
+    m = SimpleNamespace(elements=[el(0, "Abstract", "CMR9", 9.0, box(1, 100, 200, 512, 240))])
+    m.elements[0].own = box(1, 115, 200, 512, 209)
+    lk = make(lay(), m).looks["Abstract"]
+    assert (lk.indent, lk.left, lk.right) == (15, 0, 0)

@@ -33,6 +33,12 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `scripts/fidelity_check.py`: title top, title height, body dy, floats in place, footnotes at foot; `--baseline` compares paper by paper with an earlier run. The 7.3 results are kept as the baseline in `corpus/fidelity/7.3-word.json`.
 - Word on 12 papers against 7.3: visual difference 73.8 → 63.7%, elements in place 1.9 → 10.4%; the title starts within 1 pt of the PDF's in every paper whose title is on page 1.
 
+### 7.4.2 Publisher front matter
+- `tejtex.front` rewrites the front matter of acmart, REVTeX, IEEEtran and elsarticle into commands Pandoc reads, on TejTeX's copy of the source: ACM affiliations, e-mails, author notes, CCS concepts, keywords, teaser figure and acknowledgments (`CCSXML` and `\orcid` dropped); REVTeX author groups with affiliations, collaborations, author and title notes, "(Dated: …)" and acknowledgments (`\preprint` dropped); IEEE keywords as "Index Terms—" in the abstract, `\IEEEmembership`, `\IEEEPARstart` as the plain word, `\markboth` out of the body; Elsevier graphical abstract, highlights and keywords titles and author affiliations. No placeholder remains for these commands.
+- Author blocks get the measured name look in *Author* and the affiliation lines in the new character style *Author Detail*; authors side by side are one cell each.
+- The abstract label is written whenever the PDF prints one, also when the title is not on page 1 (Elsevier); abstracts get their measured first-line indent; the first body paragraph gets its measured space only when it is the paragraph that was measured.
+- Word on 12 papers against 7.4.1: ACM 45.5 → 44.0%, REVTeX 48.9 → 48.6%, Elsevier 98.0 → 97.4%, IEEE journal 52.4 → 54.3% (in place 3.4 → 13.8%); text accounted for in the four publisher papers up by 1.7–5.7 points except the IEEE journal (drop-cap paragraph not located, E06). GAPS: A01, A02, A15, B01, B02 closed; A03, A04, A05 partly.
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build
