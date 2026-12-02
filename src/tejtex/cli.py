@@ -34,6 +34,7 @@ def parser():
     b.add_argument("--layout", help="write the measured page layout to this JSON file")
     b.add_argument("--map", help="write the element map: where each element of the document is in the PDF (.json, or a Markdown report for any other name)")
     b.add_argument("--latex-timeout", type=positive, default=Config.latex_timeout, help="LaTeX build time limit in seconds (default: %(default)s)")
+    b.add_argument("--reflow", action="store_true", help="let Word break lines and pages instead of locking them to the PDF")
     return p
 
 
@@ -74,6 +75,7 @@ def main(argv=None):
         cfg.latexmk = args.latexmk
         cfg.latex_timeout = args.latex_timeout
         cfg.engine = args.engine
+        cfg.reflow = args.reflow
     try:
         if args.cmd == "build":
             pdf, out, lay = build(args.src, args.output, cfg, args.map)

@@ -47,6 +47,16 @@ All dates are 2026. Version 0.1.0 is not released yet.
 - `scripts/fidelity_check.py`: Word lines above and below the text block are page furniture, as in the PDF (they were matched to body elements before); new column *running heads and page numbers in place*; a stale PDF from an earlier render is deleted before rendering.
 - Word on 12 papers against 7.4: visual difference 63.6 → 62.1% (IEEE journal 54.3 → 42.3%, REVTeX 48.6 → 45.0%, ACM 44.0 → 41.4%), elements in place 11.2 → 13.6%; footnotes at the foot of the right page in twocol-tables (4/4), aps-revtex (9/10) and acm-sigconf (1/1); every running head and page number of the PDF in place in Word where the DOCX has the PDF's pages. GAPS: A14 and F02 closed, A07 numbering; new A19, B05, F03–F05.
 
+### 7.6 Line and page locking
+- `tejtex build` puts the DOCX's line breaks where the PDF has them: a manual line break between two words that the element map finds on different PDF lines, a visible hyphen where LaTeX split a word; Word justifies lines that end with a manual break. `--reflow` leaves breaking to Word.
+- A locked line that is wider in the Word font than in the PDF is condensed by the smallest character spacing that fits; the widths are read from the Word fonts installed on the build machine (`backend/fonts.py`).
+- One-column layouts also get the PDF's page breaks (inside a paragraph, or *Page break before*); two-column layouts get lines only, because forced column breaks need floats in place (Phase 9).
+- Not locked: paragraphs with inline mathematics or placeholders, paragraphs the map matches below 95%, table cells, the title block and code.
+- Content the PDF prints on pages before the title block (elsarticle's graphical abstract and highlights) comes first in the DOCX; the report's title and abstract pages are pages of their own.
+- Indented blocks whose lines end flush right (the article abstract) are justified, not centred.
+- `scripts/fidelity_check.py`: column *same line text* (PDF lines found word for word in Word) and `--reflow`.
+- Word on 12 papers against 7.5: visual difference 62.1 → 58.9%, same line text 38.8% (`--reflow`) → 47.4%, same page 70.4 → 80.7%; custom-packages 73.4 → 54.7%, report-structure 93.1 → 80.9%, Elsevier 97.4 → 85.9% (pages in the PDF's order); REVTeX 45.0 → 47.3% and ACM 41.4 → 44.7% are worse because locked lines no longer hide the extra height of display mathematics as TeX source, run-in headings and floats. GAPS: A04 closed, F05 partly; new D05, F06, F07.
+
 ## Phase 6 — Dual build and measurement
 
 ### 6.1 Unified build

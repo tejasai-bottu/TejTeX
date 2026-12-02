@@ -18,6 +18,7 @@ OPENS = "[("
 LABELS = {"heading", "list-item", "caption", "bib-entry", "footnote", "theorem"}
 TEXTS = {"heading", "paragraph", "caption", "cell", "title", "author", "date", "code", "bib-entry", "theorem", "list-item", "footnote", "abstract"}
 INLINE = {"math", "citation", "reference", "footnote-mark", "placeholder"}
+FIXED = {"cell", "title", "author", "date", "code", "table"}
 RANK = {"high": 3, "medium": 2, "low": 1, "none": 0}
 DISPLAY = re.compile(r"\\begin\{(equation|align|gather|multline|eqnarray|flalign|alignat|displaymath|dmath|IEEEeqnarray)(\*?)\}|\\\[|\$\$")
 
@@ -64,6 +65,7 @@ class Atom:
     soft: bool = False
     text: str = ""
     hit: list = field(default_factory=list)
+    node: object = None
 
 
 @dataclass
@@ -137,9 +139,14 @@ class Mapper:
         self.ranges = {}
         self.texts = {}
         self.flow = []
+        self.nodes = {}
         self.streams.append(self.flow)
         self.meta(doc.meta)
-        self.blocks(doc.blocks, self.flow, -1)
+        self.tops = []
+        for b in n.flat(doc.blocks):
+            k = len(self.els)
+            self.blocks([b], self.flow, -1)
+            self.tops.append((b, k, len(self.els)))
 
     def cut(self):
         out = []
@@ -164,10 +171,10 @@ class Mapper:
         self.els.append(e)
         return e.id
 
-    def put(self, stream, el, s, soft=False):
+    def put(self, stream, el, s, soft=False, node=None):
         t = tokens(s)
         if t or soft:
-            stream.append(Atom(el, "t", t, soft, s, [None] * len(t)))
+            stream.append(Atom(el, "t", t, soft, s, [None] * len(t), node))
         elif s.strip():
             stream.append(Atom(el, "p", [], False, s, []))
 
@@ -184,13 +191,14 @@ class Mapper:
             self.inlines(m.date, self.flow, self.new("date", "Date " + n.text(m.date), -1, "", n.text(m.date), "Date"))
         if m.abstract:
             e = self.new("abstract", "Abstract", -1)
+            self.nodes[e] = m.abstract[0]
             self.put(self.flow, e, "Abstract", True)
             self.blocks(m.abstract, self.flow, e)
 
     def inlines(self, items, stream, own):
         for x in items:
             if isinstance(x, n.TextRun):
-                self.put(stream, own, x.text)
+                self.put(stream, own, x.text, node=x)
             elif isinstance(x, n.Math):
                 if x.display:
                     e = self.new("equation", "Equation " + " ".join(f"({t[0]})" for t in x.numbers if t and t[0]), own, "", x.tex)
@@ -239,13 +247,16 @@ class Mapper:
             if isinstance(b, n.Heading):
                 t = n.text(b.inlines)
                 e = self.new("heading", f"Heading {b.number or ''} {t}", parent, b.src, t, b.style)
+                self.nodes[e] = b
                 self.heads[e] = b.number or ""
                 self.put(stream, e, b.number or "", True)
                 self.inlines(b.inlines, stream, e)
             elif isinstance(b, n.Paragraph):
                 if self.has_words(b.inlines):
                     t = n.text(b.inlines)
-                    self.inlines(b.inlines, stream, self.new("paragraph", "Paragraph " + t, parent, "", t, b.style))
+                    e = self.new("paragraph", "Paragraph " + t, parent, "", t, b.style)
+                    self.nodes[e] = b
+                    self.inlines(b.inlines, stream, e)
                 else:
                     self.inlines(b.inlines, stream, parent)
             elif isinstance(b, n.List):
@@ -316,6 +327,92 @@ class Mapper:
         s = []
         self.blocks(b.blocks, s, e)
         self.streams.append(s)
+
+    def block(self, el):
+        while el >= 0 and self.els[el].kind in INLINE:
+            el = self.els[el].parent
+        return el
+
+    def locked(self, el):
+        while el >= 0:
+            if self.els[el].kind in FIXED:
+                return False
+            el = self.els[el].parent
+        return True
+
+    def starts(self, at):
+        t = unicodedata.normalize("NFKC", at.text)
+        if at.node is None or len(t) != len(at.text):
+            return None
+        out = [m.start() for m in WORD.finditer(t)]
+        return out if len(out) == len(at.toks) else None
+
+    def ahead(self):
+        top = [x.page for e in self.els if e.parent == -1 and e.kind in ("title", "author", "date", "abstract")
+               and e.status in ("mapped", "partial") for x in e.boxes]
+        out = []
+        for b, lo, hi in self.tops if top else []:
+            ps = [x.page for e in self.els[lo:hi] if e.status in ("mapped", "partial") for x in e.boxes]
+            if not ps or min(ps) >= min(top):
+                break
+            out.append(id(b))
+        return out
+
+    def breaks(self):
+        out = {}
+        self.free = {self.block(e.parent) for e in self.els if e.kind in ("math", "placeholder")}
+        hits, words = Counter(), Counter()
+        for s in self.streams:
+            for at in s:
+                if at.kind == "t" and at.node is not None:
+                    words[self.block(at.el)] += len(at.toks)
+                    hits[self.block(at.el)] += sum(j is not None for j in at.hit)
+        self.free |= {b for b in words if hits[b] < 0.95 * words[b]}
+        for s in self.streams:
+            main = s is self.flow
+            last = None
+            for at in s:
+                if at.kind == "s" and self.els[at.el].kind not in INLINE:
+                    last = None
+                if at.kind != "t":
+                    continue
+                fixed = not self.locked(at.el)
+                spots = None if fixed else self.starts(at)
+                for k, j in enumerate(at.hit):
+                    if j is None:
+                        continue
+                    t = self.toks[j]
+                    li = self.gline[t.first]
+                    if last is not None and li != last[2] and not fixed:
+                        self.mark(out, last, (at, k, li), spots, main)
+                    nxt = j + 1 < len(self.toks) and self.toks[j + 1]
+                    if spots and nxt and self.block(at.el) not in self.free and at.toks[k] != t.text and at.toks[k] == t.text + nxt.text and self.tokown[j + 1] == at.el \
+                            and self.gline[nxt.first] != li:
+                        ln = self.lines[li]
+                        out.setdefault(id(at.node), []).append((spots[k] + len(t.text), "hyphen", ln.x1 - ln.x0))
+                        li = self.gline[nxt.first]
+                    last = (at, k, li, spots)
+        return {k: sorted(v) for k, v in out.items()}
+
+    def mark(self, out, a, b, spots, main):
+        x, y = self.lines[a[2]], self.lines[b[2]]
+        if (x.page, x.column) == (y.page, y.column):
+            kind = "line"
+        elif main and x.page != y.page and x.column == y.column == 0:
+            kind = "page"
+        else:
+            return
+        if self.block(a[0].el) != self.block(b[0].el):
+            node = self.nodes.get(self.block(b[0].el))
+            if kind != "line" and node is not None:
+                out.setdefault(id(node), []).append((-1, kind, None))
+        elif self.block(b[0].el) in self.free:
+            return
+        elif spots:
+            out.setdefault(id(b[0].node), []).append((spots[b[1]], kind, x.x1 - x.x0))
+        elif a[3]:
+            at, k = a[0], a[1]
+            out.setdefault(id(at.node), []).append((a[3][k] + len(at.toks[k]), kind, x.x1 - x.x0))
 
     def body(self, j):
         return self.lines[self.gline[self.toks[j].first]].region == "body"
@@ -1426,6 +1523,8 @@ def make(doc, pdf, lay, folder, root):
     m.run()
     out = m.result()
     out.lines = m.lines
+    out.cuts = m.breaks()
+    out.lead = m.ahead()
     return out
 
 

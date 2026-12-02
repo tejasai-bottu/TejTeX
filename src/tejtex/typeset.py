@@ -46,6 +46,8 @@ class Look:
 class Typeset:
     looks: dict = field(default_factory=dict)
     front: dict = field(default_factory=dict)
+    cuts: dict = field(default_factory=dict)
+    lead: list = field(default_factory=list)
 
 
 def family(name):
@@ -84,7 +86,7 @@ def make(lay, m=None, geo=None):
             w[(e.font, e.size)] += max(len(e.found), 1)
         font, size = w.most_common(1)[0][0]
         lk = Look(font=family(font) or body, size=half(size), bold=bool(BOLD.search(font)), italic=bool(ITALIC.search(font)))
-        lk.align = align(es, lay, geo, st in TITLE)
+        lk.align = align(es, lay, geo, st in TITLE, getattr(m, "lines", []))
         if abs(lk.size - half(lay.size)) >= 0.5:
             lk.leading = round(lay.leading * size / lay.size, 2)
         if st in SPACED:
@@ -117,11 +119,12 @@ def make(lay, m=None, geo=None):
             head.leading = lk.leading or lay.leading
             looks["Author"] = head
     front = plan(m, every, looks, lay, geo) if m else {}
+    lead = getattr(m, "lead", []) if geo is None or geo.columns != 2 else []
     if "title" in front:
         for st in FRONT:
             lk = looks.setdefault(st, Look())
             lk.before, lk.after = 0, 0
-    return Typeset(looks, front)
+    return Typeset(looks, front, lead=lead)
 
 
 def metric(lk, looks):
@@ -297,18 +300,25 @@ def edges(b, lay, geo):
     return b.x0 - x0, x1 - b.x1
 
 
-def align(es, lay, geo, loose=False):
+def align(es, lay, geo, loose=False, pdf=()):
     votes = Counter()
     for e in es:
         b = e.boxes[0]
         a, z = edges(b, lay, geo)
-        if a > 6 and z > 6 and (loose or abs(a - z) <= 3 + 0.2 * (a + z)) or loose and abs(a - z) <= 3:
+        if not loose and lines(b, e.size) > 1 and flush(b, pdf):
+            votes["both"] += 1
+        elif a > 6 and z > 6 and (loose or abs(a - z) <= 3 + 0.2 * (a + z)) or loose and abs(a - z) <= 3:
             votes["center"] += 1
         elif lines(b, e.size) > 1 and z < 3:
             votes["both"] += 1
         else:
             votes["left"] += 1
     return votes.most_common(1)[0][0]
+
+
+def flush(b, pdf):
+    ls = sorted((x for x in pdf if x.page == b.page and b.y0 <= x.y <= b.y1 + 1 and x.x0 >= b.x0 - 1 and x.x1 <= b.x1 + 1), key=lambda x: x.y)
+    return len(ls) > 2 and all(abs(x.x1 - b.x1) <= 1 for x in ls[:-1])
 
 
 def space(e, near, every, way):

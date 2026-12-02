@@ -516,3 +516,90 @@ The 7.5 results are kept in [corpus/fidelity/7.5-word.json](../corpus/fidelity/7
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 632 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 637 passed, 3 skipped, 21 min (symlinks; Smart App Control now blocks `tejtex.exe`, so the two tests that run the `.exe` are skipped and `python -m tejtex` is used) |
+| GitHub Actions run 46931184942, commit `b7ca64e` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## 7.6 Line and page locking
+
+Date: 2 December 2026. Compared with the 7.5 baseline in [corpus/fidelity/7.5-word.json](../corpus/fidelity/7.5-word.json), which is unchanged, and with the same code built with `--reflow`.
+
+### What was built
+
+- **Lines locked to the PDF** (`pdfmap.Mapper.breaks`, `backend/writer.py`). The element map knows which PDF line every matched word of the document model is on. Where two words of one paragraph are on different lines, the DOCX gets a manual line break (`w:br`) instead of the space; Word justifies lines that end with a manual break, so a locked line fills the measure as in the PDF. Locked are body paragraphs, headings, list items, captions, theorem text, the abstract and footnotes.
+- **Hyphenated words** are written as the PDF shows them: the first part with a hyphen, then the line break (Kiran's choice on 2 December: Word does not show an optional hyphen before a manual line break, which was checked in Word).
+- **Lines too wide for Word** are condensed. Each locked line is measured in its Word font (advance widths read from the installed Cambria, Times New Roman, Palatino Linotype, Arial and Consolas files, `backend/fonts.py`; they agree with Pillow's measurement to 0.05%); a line wider than the PDF's line gets the smallest negative character spacing that fits, in steps of 1/20 pt, at most 1/20 em per character, which covers the widest font differences (Consolas against Computer Modern's typewriter, about 5%). A line that needs more is two PDF lines whose break the map missed; a first version without this limit squeezed such ACM lines by up to 2.4 pt per character. Before this, Word wrapped about one ACM paragraph in two into an extra line (ACM same lines 85.3 → 70.6% in the second run, 85.9% with condensing). Without the fonts on the build machine nothing is condensed.
+- **Page breaks.** In one-column layouts a paragraph the PDF continues on the next page gets a page break at that line, a block that starts a new page gets *Page break before*; the report's title page and abstract page are pages of their own. In two-column layouts only lines are locked (see below).
+- **Pages before the title.** Content the PDF prints on pages before the title block (elsarticle's graphical abstract and highlights) is written first, and the title block starts a new page.
+- **Not locked** (Word breaks them, GAPS F06): paragraphs with inline mathematics or placeholders, whose TeX source text is much wider than the typeset formula; paragraphs the map matches below 95% (for example bibliography entries TejTeX formats differently from the `.bbl`, B04); table cells, the title block and code.
+- **Alignment fix found by locking.** An indented block whose lines end flush right (article's abstract) was classed as centred in 7.3; Word's natural wrapping hid this, locked lines showed it. Such blocks are now justified.
+- `--reflow` turns all locking off; with it the twelve papers reproduce the 7.5 results exactly (math-article's abstract alignment apart).
+- **Harness**: new column *same line text* (PDF body lines with at least three words that Word has word for word) and `--reflow`.
+
+### Why two-column layouts lock lines only
+
+The first run also forced Word's column breaks where the PDF's columns end. REVTeX went from 7 to 13 pages and ACM from 6 to 11: in Word, figures and tables stay where they are anchored, while LaTeX floats them to the tops of columns, so a Word column often holds more than the PDF's; a forced break after an overfull column leaves the next column nearly empty, and the error repeats on every page. A column break is only safe once floats are placed as in the PDF (Phase 9, GAPS F07). A second error of the first run was also fixed: the step from the full-width title area into the first column counted as a column break and moved the body of REVTeX's first page to page 2.
+
+### Validation (Word 16.0, all twelve papers, 7.5 → 7.6)
+
+*Same line text* has no 7.5 value; its left value is the same code with `--reflow`, which reproduces 7.5.
+
+| Paper | Pages PDF/DOCX 7.5 → 7.6 | Visual difference | Same lines | Same line text (reflow → locked) | Same page | In place | Footnotes at foot |
+|---|---|---|---|---|---|---|---|
+| math-article | 2/2 → 2 | 77.6 → 77.5% | 30.0 → 30.0% | 10.2 → 10.2% | 73.9 → 73.9% | 0.0 → 0.0% | – |
+| twocol-tables | 2/2 → 2 | 78.8 → 77.0% | 88.9 → 94.4% | 44.6 → 71.4% | 79.3 → 76.8% | 2.4 → 4.9% | 100 → 75% |
+| tikz-figures | 2/1 → 1 | 81.0 → 80.6% | 72.7 → 72.7% | 33.3 → 53.3% | 92.3 → 92.3% | 23.1 → 23.1% | – |
+| report-structure | 8/3 → 7 | 93.1 → 80.9% | 92.1 → 97.4% | 67.3 → 73.1% | 3.2 → 4.8% | 1.6 → 1.6% | 0 → 0% |
+| custom-packages | 2/1 → 2 | 73.4 → 54.7% | 77.8 → 88.9% | 13.5 → 13.5% | 60.9 → 100.0% | 13.0 → 21.7% | – |
+| xelatex-unicode | 1/1 → 1 | 40.5 → 40.6% | 100.0 → 100.0% | 41.7 → 41.7% | 100.0 → 100.0% | 55.6 → 55.6% | – |
+| lualatex-twocol | 1/1 → 1 | 40.3 → 40.3% | 88.9 → 88.9% | 48.0 → 48.0% | 100.0 → 100.0% | 23.3 → 23.3% | 100 → 100% |
+| ieee-conference | 1/1 → 1 | 34.2 → 34.5% | 100.0 → 100.0% | 50.0 → 59.1% | 100.0 → 100.0% | 5.3 → 5.3% | – |
+| ieee-journal | 1/1 → 1 | 42.3 → 42.3% | 91.7 → 95.8% | 68.2 → 63.6% | 100.0 → 100.0% | 31.0 → 31.0% | 100 → 100% |
+| elsevier-article | 4/2 → 4 | 97.4 → 85.9% | 100.0 → 100.0% | 46.2 → 46.2% | 3.2 → 100.0% | 0.0 → 0.0% | – |
+| aps-revtex | 7/7 → 8 | 45.0 → 53.2% | 72.6 → 74.8% | 14.4 → 34.8% | 57.4 → 51.7% | 3.0 → 3.4% | 90 → 70% |
+| acm-sigconf | 6/6 → 6 | 41.4 → 43.7% | 85.3 → 85.9% | 27.8 → 55.4% | 75.2 → 75.7% | 4.7 → 0.5% | 100 → 100% |
+| mean | | 62.1 → 59.3% | 83.3 → 85.7% | 38.8 → 47.5% | 70.4 → 81.3% | 13.6 → 14.2% | |
+
+Native text is unchanged (84.9% mean); left aligned 45.8 → 46.8%.
+
+### Reading the results, paper by paper
+
+- **custom-packages** (73.4 → 54.7%, same page 60.9 → 100%): the PDF's page break is now in the DOCX, so the second page holds the PDF's second page (2 pages instead of 1). Its lines are not locked: most paragraphs contain `siunitx` or mathematics written as TeX source (same line text stays 13.5%).
+- **report-structure** (93.1 → 80.9%): title page, abstract page and every chapter, the appendix and the bibliography start a new page as in the PDF (7 pages; the PDF's 8th is the table of contents, which is still a placeholder, A13); the title page is within 13% of the PDF. Page numbers: Word prints 2 on the abstract page, LaTeX none (F05).
+- **elsevier-article** (97.4 → 85.9%, same page 3.2 → 100%): the graphical abstract and the highlights come first, each on its own page, then the abstract page and the body, so every element is on the PDF's page; the remaining difference is the heading sizes of the two front pages and display mathematics as TeX source on pages 3 and 4. A04 closed.
+- **twocol-tables** (78.8 → 77.0%, same line text 44.6 → 71.4%): 30 of the 34 body lines of the PDF are in Word word for word (`pdftotext` of both); the last note now takes two lines as in the PDF. Footnotes at foot 4/4 → 3/4: the paragraph with note 3 now ends at the top of page 2 in Word, and the note follows its reference there, because Word's first column also holds Table 1, which LaTeX floats away (F07, Phase 9).
+- **aps-revtex** (45.0 → 53.2%) and **acm-sigconf** (41.4 → 43.7%): the lines are right much more often (same line text 14.4 → 34.8%, 27.8 → 55.4%; same lines 72.6 → 74.8%, 85.3 → 85.9%), but the pages are fuller. With Word's own breaking, Cambria's narrower text took fewer lines than LaTeX and so made room for content that is too tall in Word: display mathematics as TeX source (REVTeX equations up to 100 pt taller), run-in headings on a line of their own (D05), REVTeX tables read as paragraphs (D02) and floats at their anchors (ACM's teaser keeps the first page 144 pt high). Locked lines no longer hide these errors. REVTeX's text now runs onto an eighth page, which the measure counts as 100% different: its seven pages average 46.5% (7.5: 45.0%). A run without the limit on condensing kept 7 pages (47.3%) only by squeezing two-line segments by up to 2.4 pt per character, so the limit stays. Two more of REVTeX's footnotes are no longer on the PDF's page (footnotes at foot 9 → 7 of 10). ACM keeps its 6 pages and more of its elements are on the PDF's page (75.2 → 75.7%).
+- **ieee-journal** (42.3%, unchanged): same lines 91.7 → 95.8%; same line text 68.2 → 63.6% because the `\LaTeX` logos and the drop-cap paragraph (E06) are not matched word for word and the hyphenated "tem-plate" of the keywords was located before the word; the page is otherwise unchanged.
+- **math-article, xelatex-unicode, lualatex-twocol**: their paragraphs carry inline mathematics and are not locked (F06); the abstract of math-article is now justified with the PDF's lines.
+- **tikz-figures, ieee-conference**: lines locked (same line text 33.3 → 53.3%, 50.0 → 59.1%); visual difference within ±0.4.
+
+### Checked in the Word output
+
+- twocol-tables: the paragraphs read line for line as in the PDF ("We compare three indexing strategies for sparse retrieval / on four public collections. Block-max pruning gives the / …", "Impact ordering is attractive when mem- / ory is the binding constraint."), with Word's justification; the note "3 The metadata adds between four and seven percent to the / index size." in two lines.
+- elsevier-article: page 1 "Graphical Abstract", page 2 "Highlights" with its two items, page 3 "Abstract", "Abstract text.", "Keywords:", "1 Example Section", page 4 the rest.
+- report-structure: page 1 the title page, page 2 "Abstract" and its text, then each chapter on a new page.
+- A Word test document (`review/7.6/t1.docx`) showed that Word stretches a justified line ending with a manual break and hides an optional hyphen before one; the second fact decided the hyphen question.
+- Every locked paragraph is still one Word paragraph of ordinary runs; only line breaks, hyphens at locked line ends and a character spacing on lines Word would otherwise wrap are added. Condensed are 76 of ACM's 290 locked lines (Times New Roman for Libertine), 24 of REVTeX's 353, 1 of twocol-tables' 21 and none of ieee-conference's 17, all by 0.05–0.25 pt per character.
+
+The 7.6 results are kept in [corpus/fidelity/7.6-word.json](../corpus/fidelity/7.6-word.json).
+
+### Where Phase 7 stands
+
+Against the Phase 7.1 baseline (Word, before any Phase 7 change): mean visual difference 83% → 59.3%, elements in place 0% → 14.2%, elements on the PDF's page 70.4% (7.5) → 81.3%, native text about 84% → 84.9%, and no page is an image. What still separates the Word pages from the PDF's is no longer page or typography but content Phase 7 does not cover: display and inline mathematics as TeX source (Phase 8), float placement and column locking (Phase 9), tables the model reads wrongly (D01–D03) and the publisher blocks still missing (A03).
+
+### What remains open
+
+- F06: lines of paragraphs with mathematics or placeholders, partly matched paragraphs, table cells and the title block are not locked.
+- F07: column and page breaks of two-column layouts (needs floats in place, Phase 9).
+- F05: page-number restarts and unnumbered pages other than the first.
+- D05 (new): run-in headings are paragraphs of their own.
+- Hyphenated words that the map matched across a TeX logo or another unmatched word are broken before the word, not inside it (ieee-journal keywords).
+
+### Tests
+
+- `tests/test_lock.py` (7, new, real LaTeX): lines and hyphens follow the PDF and `--reflow` removes them; page breaks inside a paragraph in one column and lines only in two columns; paragraphs with mathematics and partly matched paragraphs are not locked; condensing of lines too wide (with a stand-in width function); the report's title and abstract pages; pages before the title come first.
+- `tests/test_typeset.py` (+1): an indented block with flush lines is justified, a ragged one centred.
+- `tests/test_fidelity.py` (+1): *same line text* and baseline columns that the baseline does not have.
+
+| Run | Result |
+|---|---|
+| Linux (Python 3.10, TeX Live 2022) | 641 passed, 8 skipped |
+| Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 648 passed, 1 skipped (symlinks), 32 min |

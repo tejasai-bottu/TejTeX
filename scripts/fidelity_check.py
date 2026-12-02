@@ -5,7 +5,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import zipfile
+from collections import Counter
 from pathlib import Path
 from statistics import median
 
@@ -25,7 +27,8 @@ BLOCKS = {"paragraph", "heading", "caption", "bib-entry", "code"}
 TITLE = {"title", "author", "date"}
 FLOATS = {"figure", "table"}
 OWN_PAGE = True
-MAIN = ["visual difference", "same size", "same lines", "left aligned", "same page", "in place"]
+MAIN = ["visual difference", "same size", "same lines", "same line text", "left aligned", "same page", "in place"]
+REFLOW = False
 
 
 def source(p):
@@ -137,6 +140,26 @@ def looks(a, b):
     return {"same size": 100 * same / max(sized, 1), "same lines": 100 * alike / max(counted, 1)}
 
 
+def texts(m):
+    out = []
+    for ln in m.lines:
+        t = unicodedata.normalize("NFKC", ln.text)
+        if ln.region == "body" and len(t.split()) > 2:
+            out.append("".join(t.split()))
+    return out
+
+
+def lined(a, b):
+    xs = texts(a)
+    left = Counter(texts(b))
+    hit = 0
+    for x in xs:
+        if left[x] > 0:
+            left[x] -= 1
+            hit += 1
+    return {"same line text": 100 * hit / max(len(xs), 1)}
+
+
 def rows(e, r):
     return sum(max(round((x.y1 - x.y0 - e.size) / (r * e.size)) + 1, 1) for x in e.boxes)
 
@@ -211,7 +234,7 @@ def check(p, how, out, work):
     d = Path(work) / p["name"]
     shutil.copytree(src.parent, d)
     tex = (d / src.name).resolve()
-    cfg = Config(engine=p["engine"])
+    cfg = Config(engine=p["engine"], reflow=REFLOW)
     pdf, docx, lay = build.build(tex, tex.with_suffix(".docx"), cfg)
     doc = build.read_doc(tex, cfg)
     lines, shapes = pdftext.read_all(pdf, lay)
@@ -240,7 +263,7 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **editable(a, docx),
+        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **lined(a, b), **editable(a, docx),
     }
 
 
@@ -254,6 +277,11 @@ def table(rows):
 
 def num(x, unit=""):
     return "–" if x is None else f"{x:.1f}{unit}"
+
+
+def mean(xs):
+    xs = list(xs)
+    return None if None in xs else sum(xs) / len(xs)
 
 
 def parts(rows):
@@ -275,17 +303,17 @@ def against(rows, base):
         o = old.get(r["name"])
         if o is None:
             continue
-        cells = [f"{o[k]:.1f} → {r[k]:.1f}%" for k in MAIN]
+        cells = [f"{num(o.get(k))} → {r[k]:.1f}%" for k in MAIN]
         out.append(f"| {r['name']} | {o['pages']}/{o['pages docx']} → {r['pages']}/{r['pages docx']} | " + " | ".join(cells) + " |")
     both = [r for r in rows if r["name"] in old]
     if both:
-        cells = [f"{sum(old[r['name']][k] for r in both) / len(both):.1f} → {sum(r[k] for r in both) / len(both):.1f}%" for k in MAIN]
+        cells = [f"{num(mean(old[r['name']].get(k) for r in both))} → {sum(r[k] for r in both) / len(both):.1f}%" for k in MAIN]
         out.append("| mean | | " + " | ".join(cells) + " |")
     return "\n".join(out)
 
 
 def main():
-    global OWN_PAGE
+    global OWN_PAGE, REFLOW
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*")
     ap.add_argument("--renderer", choices=["word", "libreoffice"], default="word" if sys.platform == "win32" else "libreoffice")
@@ -296,7 +324,9 @@ def main():
     ap.add_argument("--cm", help="Word font for Computer Modern and Latin Modern")
     ap.add_argument("--libertine", help="Word font for Linux Libertine")
     ap.add_argument("--baseline", help="JSON of an earlier run to compare with, paper by paper")
+    ap.add_argument("--reflow", action="store_true", help="build the DOCX with --reflow: Word breaks lines and pages")
     args = ap.parse_args()
+    REFLOW = args.reflow
     if args.template:
         build.geometry.make = lambda *a: None
         OWN_PAGE = False

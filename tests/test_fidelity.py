@@ -136,3 +136,15 @@ def test_word_heads_and_feet_leave_the_body_and_are_compared():
     right = [ln(3, 60, g("Head", 380, 160), region="head")]
     r = fc.furnished(SimpleNamespace(lines=right), SimpleNamespace(lines=[ln(3, 61, g("Head", 375, 165), region="head")]))
     assert r["furniture in place"] == 100.0
+
+
+def test_same_line_text_counts_whole_lines():
+    def ln(t, region="body"):
+        return SimpleNamespace(text=t, region=region)
+
+    tex = SimpleNamespace(lines=[ln("one two three four"), ln("five six seven eight"), ln("ﬁne words only here"), ln("1"), ln("x y z", "foot")])
+    word = SimpleNamespace(lines=[ln("one two three four"), ln("five six seven"), ln("eight"), ln("fine words only here")])
+    assert fc.lined(tex, word)["same line text"] == 200 / 3
+    rows = [{"name": "p", "pages": 1, "pages docx": 1, **{k: 50.0 for k in fc.MAIN}}]
+    old = [{k: v for k, v in rows[0].items() if k != "same line text"}]
+    assert "– → 50.0%" in fc.against(rows, old)

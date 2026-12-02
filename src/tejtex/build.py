@@ -165,7 +165,10 @@ def build(src, out, cfg, map_out=None):
             geo.header = max(geo.furniture.header, 0)
         if geo.furniture and geo.furniture.footer is not None:
             geo.footer = max(geo.furniture.footer, 0)
-    write_doc(doc, out, geo, typeset.make(lay, m, geo))
+    ts = typeset.make(lay, m, geo)
+    if ts and not cfg.reflow:
+        ts.cuts = getattr(m, "cuts", {})
+    write_doc(doc, out, geo, ts)
     if map_out and m is not None:
         write_map(m, src, Path(map_out))
     return pdf, out, lay

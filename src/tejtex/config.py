@@ -15,3 +15,4 @@ class Config:
     latexmk: str = "latexmk"
     latex_timeout: int = 600
     engine: str = None
+    reflow: bool = False

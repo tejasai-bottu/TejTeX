@@ -257,6 +257,14 @@ def kids(n):
     return out
 
 
+def flat(blocks):
+    for b in blocks:
+        if isinstance(b, Container) and not b.bookmark:
+            yield from flat(b.blocks)
+        else:
+            yield b
+
+
 def walk(n):
     stack = [n]
     while stack:

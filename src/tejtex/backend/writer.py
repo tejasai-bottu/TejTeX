@@ -10,9 +10,10 @@ from ..errors import Exit, TejtexError
 from ..ir.nodes import (
     Anchor, BibEntry, Bibliography, Break, Cell, Citation, CodeBlock, Container, CrossReference, Document,
     Figure, Footnote, Heading, Hyperlink, Image, List, ListItem, Math, Meta, Paragraph, Placeholder, Quote,
-    Row, Rule, Seq, Table, TextRun, Theorem, block_lines, text, walk,
+    Row, Rule, Seq, Table, TextRun, Theorem, block_lines, flat, text, walk,
 )
 from .check import check
+from .fonts import width
 from .media import Media
 from .numbering import build, left, link
 from .package import clean, new, save
@@ -31,9 +32,39 @@ NOTES = (
 )
 
 
+LATER = {qn("w:" + k) for k in ("w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs",
+                                 "em", "lang", "eastAsianLayout", "specVanish", "oMath")}
+
+
 def name(items):
     k = next((i for i, x in enumerate(items) if isinstance(x, Break)), len(items))
     return text(items[:k]).strip()
+
+
+def stop(kind):
+    b = OxmlElement("w:br")
+    if kind in ("page", "column"):
+        b.set(qn("w:type"), kind)
+    return b
+
+
+def condense(r, val):
+    pr = r.find(qn("w:rPr"))
+    if pr is None:
+        pr = OxmlElement("w:rPr")
+        r.insert(0, pr)
+    sp = OxmlElement("w:spacing")
+    sp.set(qn("w:val"), str(val))
+    after = next((c for c in pr if c.tag in LATER), None)
+    if after is None:
+        pr.append(sp)
+    else:
+        after.addprevious(sp)
+
+
+def on(pr, tag, old):
+    x = pr.find(qn(tag))
+    return old if x is None else x.get(qn("w:val")) not in ("0", "false")
 
 
 def numbered(b):
@@ -71,6 +102,7 @@ class Writer:
         for r in doc.ctx.rels.rels:
             if r.kind == "hyperlink":
                 self.d.part.rels.add_relationship(RT.HYPERLINK, r.target, r.id, True)
+        self.cuts = dict(ts.cuts) if ts else {}
         self.box = self.d
         self.pending = []
         self.indent = None
@@ -215,6 +247,7 @@ class Writer:
 
     def paragraph(self, b):
         p = self.para("", b.style)
+        self.before(p, b)
         if self.ts and self.fresh and b.style == "BodyText":
             p.paragraph_format.first_line_indent = Pt(0)
         self.fresh = False
@@ -312,6 +345,7 @@ class Writer:
 
     def heading(self, b):
         p = self.para("", b.style)
+        self.before(p, b)
         if not b.number and self.linked and b.level <= 3:
             p._p.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = 0
         k = self.start(p, b.bookmark)
@@ -334,8 +368,84 @@ class Writer:
     def notice(self, b):
         self.para(b.text, "Placeholder")
 
+    def before(self, p, b):
+        for at, kind, room in self.cuts.get(id(b), []):
+            if kind == "page":
+                p.paragraph_format.page_break_before = True
+            else:
+                r = OxmlElement("w:r")
+                r.append(stop(kind))
+                p._p.insert(1 if p._p.pPr is not None else 0, r)
+
     def textrun(self, p, x):
-        r = p.add_run(clean(x.text))
+        k = 0
+        for at, kind, room in self.cuts.get(id(x), []):
+            if kind == "hyphen":
+                self.piece(p, x, x.text[k:at] + "-")
+            else:
+                self.piece(p, x, x.text[k:at].rstrip())
+            self.fit(p, room)
+            p.add_run()._r.append(stop(kind))
+            k = at
+        self.piece(p, x, x.text[k:])
+
+    def fit(self, p, room):
+        line = []
+        for r in reversed(list(p._p.iter(qn("w:r")))):
+            if r.find(qn("w:br")) is not None:
+                break
+            line.append(r)
+        base = self.look(p)
+        need = n = 0
+        for r in line:
+            s = "".join(t.text or "" for t in r.iter(qn("w:t")))
+            font, size, bold, italic = self.face(r, base)
+            if r.find(qn("w:footnoteReference")) is not None and not s:
+                s = "1"
+            w = width(s, font, size, bold, italic)
+            if w is None:
+                return
+            need += w
+            n += len(s)
+        over = need - room + 0.5
+        val = -int(20 * over / max(n, 1) + 1)
+        if over > 0 and -val <= base[1]:
+            for r in line:
+                condense(r, val)
+
+    def look(self, p):
+        st, got = p.style, []
+        while st is not None:
+            if st.style_id in self.ts.looks:
+                got.append(self.ts.looks[st.style_id])
+            st = st.base_style
+        got.append(self.ts.looks["Normal"])
+        pick = lambda k: next((getattr(x, k) for x in got if getattr(x, k) is not None), None)
+        return pick("font"), pick("size"), bool(pick("bold")), bool(pick("italic"))
+
+    def face(self, r, base):
+        font, size, bold, italic = base
+        pr = r.find(qn("w:rPr"))
+        if pr is None:
+            return base
+        st = pr.find(qn("w:rStyle"))
+        st = st.get(qn("w:val")) if st is not None else ""
+        f = pr.find(qn("w:rFonts"))
+        z = pr.find(qn("w:sz"))
+        if st == "VerbatimChar":
+            font = "Consolas"
+        if f is not None and f.get(qn("w:ascii")):
+            font = f.get(qn("w:ascii"))
+        if z is not None:
+            size = int(z.get(qn("w:val"))) / 2
+        if pr.find(qn("w:vertAlign")) is not None or st == "FootnoteReference":
+            size *= 0.65
+        return font, size, on(pr, "w:b", bold), on(pr, "w:i", italic)
+
+    def piece(self, p, x, s):
+        if not s:
+            return
+        r = p.add_run(clean(s))
         f = r.font
         if x.bold:
             f.bold = True
@@ -456,7 +566,12 @@ class Writer:
         if lab and lab[1]:
             self.pending.append(("label", lab[0], self.ts.looks["AbstractTitle"]))
         elif lab:
-            self.space(self.para(lab[0], "AbstractTitle")._p, lab[2])
+            p = self.para(lab[0], "AbstractTitle")
+            self.space(p._p, lab[2])
+            first = id(m.abstract[0]) if m.abstract else None
+            if any(kind == "page" for at, kind, room in self.cuts.get(first, [])):
+                p.paragraph_format.page_break_before = True
+                self.cuts[first] = [c for c in self.cuts[first] if c[0] >= 0]
         seen = set(self.d.element.body)
         for b in m.abstract:
             self.block(b)
@@ -555,12 +670,29 @@ class Writer:
                     part.rels.add_relationship(rel.reltype, rel.target_ref if rel.is_external else rel.target_part, rid, rel.is_external)
         self.d.part.relate_to(part, RT.FOOTNOTES)
 
+    def first(self, f, on):
+        seen = set(self.d.element.body)
+        f()
+        ps = [p for p in self.d.element.body if p.tag == qn("w:p") and p not in seen]
+        if ps:
+            ps[0].get_or_add_pPr().pageBreakBefore_val = on or None
+
     def run(self):
-        self.meta()
+        lead = set(self.ts.lead) if self.ts else set()
+        blocks = list(flat(self.doc.blocks)) if lead else self.doc.blocks
+        rest = [b for b in blocks if id(b) not in lead]
+        if lead:
+            self.first(lambda: [self.block(b) for b in blocks if id(b) in lead], False)
+            self.first(self.meta, True)
+        else:
+            self.meta()
         x = self.ts.front.get("next") if self.ts else None
         old = set(self.d.element.body)
-        for b in self.doc.blocks:
-            self.block(b)
+        for i, b in enumerate(rest):
+            if lead and i == 0:
+                self.first(lambda: self.block(b), False)
+            else:
+                self.block(b)
             if x is not None:
                 ps = [p for p in self.d.element.body if p.tag == qn("w:p") and p not in old]
                 if ps:

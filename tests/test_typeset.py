@@ -330,3 +330,13 @@ def test_footnote_text_after_a_tab_when_the_style_has_one():
     plain = backend.render(doc(blocks))
     fn = [f for f in part(plain, "word/footnotes.xml") if f.get(W + "id") == "1"][0]
     assert fn.findall(f".//{W}r")[1].find(f"{W}t").text == " "
+
+
+def test_indented_block_with_flush_lines_is_justified():
+    b = box(1, 130, 300, 482, 340)
+    e = SimpleNamespace(boxes=[b], size=10.0)
+    ln = lambda y, x0, x1: SimpleNamespace(page=1, y=y, x0=x0, x1=x1)
+    full = [ln(308, 145, 482), ln(320, 130, 482), ln(332, 130, 482), ln(344, 130, 300)]
+    assert typeset.align([e], lay(), None, False, full) == "both"
+    ragged = [ln(308, 150, 462), ln(320, 130, 482), ln(332, 160, 452), ln(344, 230, 382)]
+    assert typeset.align([e], lay(), None, False, ragged) == "center"
