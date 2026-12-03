@@ -130,3 +130,13 @@ No formula of the corpus is TeX source any more; what is not native is the place
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 655 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 660 passed, 3 skipped (symlinks; `tejtex.exe` blocked by Smart App Control), 27 min |
+| GitHub Actions run 47152550572, commit `f26976d` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
+
+## Phase 8 closed
+
+Kiran, 3 December 2026: Phase 8 met its objectives and is closed. The results support the main hypothesis: native equations remove excess height and improve layout fidelity (visual difference 59.3 → 55.0%, same line text 47.5 → 61.8%, same page 81.3 → 83.4%, in place 14.2 → 21.5%, native text 84.9 → 93.2%). The strongest evidence is REVTeX's return from 8 pages to 7, with the equations' excess height going from +330 pt to −47 pt: TeX-source mathematics was a cause of the 7.6 pagination regression. All 126 formulas are native, equation numbering and `eqnarray` rows are handled, paragraphs with mathematics are locked, the Word output was checked with fields updated, and CI passed.
+
+- F08 (display-equation heights) and F01 (`subequations` letters, `\tag` with mathematics) are known limitations, tracked in GAPS, not blockers.
+- 0% TeX source shows that every formula became a native Word equation, not that every equation is semantically right; correctness still rests on visual and content checks (the details listed under *What remains open* were found that way).
+- [corpus/fidelity/7.6-word.json](../corpus/fidelity/7.6-word.json) stays as it is; [corpus/fidelity/8-word.json](../corpus/fidelity/8-word.json) is the Phase 8 result and the baseline for Phase 9.
+- Next, Phase 9, floats and complex structures, in this order: floats at the PDF's position; REVTeX tables read as paragraphs (D02); run-in headings (D05); subfigures (D04); `table*` (D01); two-column page locking (F07) only once float placement is stable.

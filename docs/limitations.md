@@ -81,5 +81,6 @@ The same documents were checked in Microsoft Word 16.0.20625 (Office16, Windows 
 ## Known unresolved issues
 
 - The TikZ/vector-image renderer is a later phase.
+- Display equations are set in Word's maths font (Cambria Math) and can be a few points taller or shorter than LaTeX's, most with fractions and large operators ([GAPS.md](../corpus/GAPS.md) F08).
 - There is no size limit for embedded image files yet (Phase 6 limits).
 - Windows has no CPU or memory limit for Pandoc apart from Pandoc's own `+RTS -M` (Phase 6).
