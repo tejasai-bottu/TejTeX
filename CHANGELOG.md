@@ -2,7 +2,18 @@
 
 All dates are 2026. Version 0.1.0 is not released yet.
 
-## Phase 7 — Page and typography (in progress)
+## Phase 8 — Native Word equations
+
+- Mathematics is written as native Word equations (Office Math, OMML) instead of TeX source: TejTeX sends every formula of the document model to Pandoc in one batch (`tejtex.maths`) and puts the result in the document's paragraphs. Old font switches (`{\bf x}`, `{\cal M}`, `{\rm d}`) and REVTeX's `\alt`, `\agt`, `\openone` are rewritten for Pandoc first; the source stays as it is. A formula Pandoc cannot read stays TeX source, with a warning that counts them; all 126 formulas of the corpus convert.
+- A display equation is a centred paragraph of the new *Equation* style; the text after it continues without indent. Equation numbers are inside the equation, right-aligned by Word's equation-number mechanism (`#` with `m:maxDist`); each number is a `SEQ` field (with `STYLEREF` for `(2.1)`) inside a bookmark, so `\eqref` fields and renumbering work as before; every numbered row of `align` or `eqnarray` gets its own number.
+- `tejtex build` measures the space above and below display equations (mapped or partly mapped) in the PDF for the *Equation* style; a heading after an equation keeps the larger of the two spaces, as LaTeX does, instead of their sum; headings measure their space from an equation above them.
+- Line and page locking now covers paragraphs with mathematics: the PDF's line breaks before and after inline formulas and, in one-column layouts, page breaks before and after display equations. A paragraph whose words the map found out of order is no longer locked.
+- A one-line title that is wider in the Word font than the PDF's line is condensed like a locked line (it wrapped into two lines in math-article and pushed the page down by 17 pt).
+- Fixed: a TeX comment in an equation environment hid the next row's number (elsarticle's template has `\nonumber` in a comment; its equation (4) had no number since Phase 5).
+- `scripts/fidelity_check.py`: paragraph height of paragraphs with inline mathematics and of display equations, share of locked paragraphs; *TeX source* is now counted per formula.
+- Word on 12 papers against 7.6: visual difference 59.3 → 55.0%, same line text 47.5 → 61.8%, same page 81.3 → 83.4%, in place 14.2 → 21.5%; REVTeX back to 7 pages (53.2 → 48.9%), math-article 77.5 → 48.4%, Elsevier 85.9 → 83.4%; display equations no longer the largest height error (REVTeX +330 → −47 pt, math-article paragraphs +307 → −18 pt). Native text 84.9 → 93.2%, TeX source 8.3 → 0%. GAPS: C01 closed, F06 partly, F08 new. Details in [docs/phase8-test-report.md](docs/phase8-test-report.md); results in `corpus/fidelity/8-word.json`.
+
+## Phase 7 — Page and typography
 
 ### 7.1 Fidelity harness
 - `scripts/fidelity_check.py`: builds each corpus paper, renders its DOCX to PDF (Word, or LibreOffice on Linux), compares every page with the LaTeX PDF (ink overlap with a 2 pt tolerance) and every text element's place (element map on both PDFs), and reports the share of the PDF's text that is native in the DOCX, mathematics as TeX source, not converted, or missing. Overlays show both pages in one image.

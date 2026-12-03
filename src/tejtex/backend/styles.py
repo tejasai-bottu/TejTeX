@@ -29,6 +29,8 @@ def look(s):
     elif sid == "Figure":
         pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
         pf.keep_with_next = True
+    elif sid == "Equation":
+        pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
     elif sid == "BlockText":
         pf.left_indent = Inches(0.5)
         pf.right_indent = Inches(0.5)

@@ -2,7 +2,7 @@ import logging
 from collections import Counter
 from pathlib import Path
 
-from . import backend, frontend, ir
+from . import backend, frontend, ir, maths
 from .errors import Exit, TejtexError
 
 log = logging.getLogger("tejtex")
@@ -30,6 +30,7 @@ def compile_file(src, out, cfg):
 def read_doc(src, cfg):
     ast, rep, s = frontend.read(src, cfg)
     doc = ir.build(ast, rep, s, cfg)
+    maths.convert(doc, ast["pandoc-api-version"], cfg)
     for d in rep.diags:
         log.log(LEVELS.get(d.level, logging.INFO), "%s", d)
     if rep.diags:

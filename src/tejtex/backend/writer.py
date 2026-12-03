@@ -5,6 +5,7 @@ from docx.opc.part import XmlPart
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Pt, Twips
+from lxml import etree
 
 from ..errors import Exit, TejtexError
 from ..ir.nodes import (
@@ -32,6 +33,7 @@ NOTES = (
 )
 
 
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 LATER = {qn("w:" + k) for k in ("w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs",
                                  "em", "lang", "eastAsianLayout", "specVanish", "oMath")}
 
@@ -39,6 +41,32 @@ LATER = {qn("w:" + k) for k in ("w", "kern", "position", "sz", "szCs", "highligh
 def name(items):
     k = next((i for i, x in enumerate(items) if isinstance(x, Break)), len(items))
     return text(items[:k]).strip()
+
+
+def mel(tag, val=None):
+    e = etree.Element(M + tag)
+    if val is not None:
+        e.set(M + "val", val)
+    return e
+
+
+def mrun(text):
+    r = mel("r")
+    t = mel("t")
+    t.text = text
+    r.append(t)
+    return r
+
+
+def simple(code, text):
+    f = OxmlElement("w:fldSimple")
+    f.set(qn("w:instr"), f" {code} ")
+    r = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.text = text
+    r.append(t)
+    f.append(r)
+    return f
 
 
 def stop(kind):
@@ -67,6 +95,15 @@ def on(pr, tag, old):
     return old if x is None else x.get(qn("w:val")) not in ("0", "false")
 
 
+def gap(st, k):
+    while st is not None:
+        v = getattr(st.paragraph_format, k)
+        if v is not None:
+            return v.pt
+        st = st.base_style
+    return 0.0
+
+
 def numbered(b):
     return bool(b.number and b.caption and isinstance(b.caption[0], Paragraph))
 
@@ -86,6 +123,8 @@ class Writer:
         if lab and not lab[1]:
             doc.ctx.styles.use("AbstractTitle")
         self.fns = []
+        if any(isinstance(n, Math) and n.display and n.omml for n in walk(doc)):
+            doc.ctx.styles.use("Equation")
         if any(isinstance(n, Footnote) for n in walk(doc)):
             doc.ctx.styles.use("FootnoteReference")
             doc.ctx.styles.use("FootnoteText")
@@ -105,6 +144,7 @@ class Writer:
         self.cuts = dict(ts.cuts) if ts else {}
         self.box = self.d
         self.pending = []
+        self.tail = None
         self.indent = None
         self.bid = 0
         self.inlink = False
@@ -239,6 +279,10 @@ class Writer:
         f = BLOCKS[type(b)]
         if type(b) not in (Paragraph, Heading):
             self.fresh = False
+        if self.tail is not None and isinstance(b, Heading) and b.style in self.st:
+            a = gap(self.tail.style, "space_after")
+            self.tail.paragraph_format.space_after = Pt(max(a - gap(self.st[b.style], "space_before"), 0))
+        self.tail = None
         if f:
             f(self, b)
             return
@@ -246,12 +290,108 @@ class Writer:
             self.para(s)
 
     def paragraph(self, b):
-        p = self.para("", b.style)
-        self.before(p, b)
-        if self.ts and self.fresh and b.style == "BodyText":
-            p.paragraph_format.first_line_indent = Pt(0)
+        parts, cur = [], []
+        for x in b.inlines:
+            if isinstance(x, Math) and x.display and x.omml:
+                parts += [cur, x]
+                cur = []
+            else:
+                cur.append(x)
+        parts.append(cur)
+        first = True
+        prev = end = None
+        for part in parts:
+            if isinstance(part, Math):
+                if first:
+                    self.flush()
+                p = end = self.equation(part)
+                if first:
+                    self.before(p, b)
+                prev = part
+            elif part and (len(parts) == 1 or any(not isinstance(x, TextRun) or x.text.strip() for x in part)):
+                p = self.para("", b.style)
+                if first:
+                    self.before(p, b)
+                    if self.ts and self.fresh and b.style == "BodyText":
+                        p.paragraph_format.first_line_indent = Pt(0)
+                else:
+                    p.paragraph_format.first_line_indent = Pt(0)
+                    if (1, "page", None) in self.cuts.get(id(prev), []):
+                        p.paragraph_format.page_break_before = True
+                self.inlines(p, part)
+                t = p._p.find(f".//{qn('w:t')}")
+                if not first and t is not None and t.text:
+                    t.text = t.text.lstrip()
+                end = None
+            elif len(parts) == 1:
+                p = self.para("", b.style)
+                self.before(p, b)
+            first = False
         self.fresh = False
-        self.inlines(p, b.inlines)
+        self.tail = end
+
+    def equation(self, x):
+        p = self.para("", "Equation")
+        if (0, "page", None) in self.cuts.get(id(x), []):
+            p.paragraph_format.page_break_before = True
+        m = parse_xml(x.omml)
+        if x.numbers:
+            om = m.find(M + "oMath")
+            if len(om) == 1 and om[0].tag == M + "m" and any(len(t) > 4 and t[4] > 0 for t in x.numbers):
+                arr = mel("eqArr")
+                for row in om[0].findall(M + "mr"):
+                    e = mel("e")
+                    for i, cell in enumerate(row.findall(M + "e")):
+                        if i == 1:
+                            e.append(mrun("&"))
+                        e.extend(list(cell))
+                    arr.append(e)
+                om.replace(om[0], arr)
+            arr = om.find(M + "eqArr") if len(om) == 1 else None
+            if arr is None:
+                arr, e = mel("eqArr"), mel("e")
+                for c in list(om):
+                    e.append(c)
+                arr.append(e)
+                om.append(arr)
+            pr = arr.find(M + "eqArrPr")
+            if pr is None:
+                pr = mel("eqArrPr")
+                arr.insert(0, pr)
+            if pr.find(M + "maxDist") is None:
+                pr.insert(1 if pr.find(M + "baseJc") is not None else 0, mel("maxDist", "1"))
+            es = arr.findall(M + "e")
+            for i, t in enumerate(x.numbers):
+                row = t[4] if len(t) > 4 else i
+                self.tag(es[min(row, len(es) - 1)], *t[:4])
+        p._p.append(m)
+        return p
+
+    def tag(self, e, num, bm, label, seq):
+        e.append(mrun("#"))
+        d, de = mel("d"), mel("e")
+        d.append(de)
+        e.append(d)
+        if bm:
+            self.bid += 1
+            k = OxmlElement("w:bookmarkStart")
+            k.set(qn("w:id"), str(self.bid))
+            k.set(qn("w:name"), bm)
+            de.append(k)
+        if seq is None:
+            de.append(mrun(num))
+        else:
+            n = num
+            if seq.within and "." in num:
+                pre, _, n = num.rpartition(".")
+                de.append(simple(f"STYLEREF {seq.within} \\w", pre))
+                de.append(mrun("."))
+            reset = f" \\s {seq.within}" if seq.within else ""
+            de.append(simple(f"SEQ {seq.name} \\* ARABIC{reset}", n))
+        if bm:
+            k = OxmlElement("w:bookmarkEnd")
+            k.set(qn("w:id"), str(self.bid))
+            de.append(k)
 
     def items(self, b):
         self.flush("Compact")
@@ -391,7 +531,9 @@ class Writer:
 
     def fit(self, p, room):
         line = []
-        for r in reversed(list(p._p.iter(qn("w:r")))):
+        for r in reversed(list(p._p.iter(qn("w:r"), M + "oMath"))):
+            if r.tag == M + "oMath":
+                return
             if r.find(qn("w:br")) is not None:
                 break
             line.append(r)
@@ -473,8 +615,16 @@ class Writer:
             p.add_run()._r.add_drawing(inline)
 
     def math(self, p, x):
-        p.add_run(clean(x.tex.strip()))
-        for num, bm, _, sq in x.numbers:
+        for at, kind, room in [] if x.display else self.cuts.get(id(x), []):
+            self.fit(p, room)
+            p.add_run()._r.append(stop(kind))
+        if x.omml:
+            m = parse_xml(x.omml)
+            p._p.append(m.find(M + "oMath") if x.display else m)
+        else:
+            p.add_run(clean(x.tex.strip()))
+        for t in x.numbers:
+            num, bm, _, sq = t[:4]
             p.add_run(" (")
             k = self.start(p, bm)
             self.number(p, sq, num)
@@ -550,7 +700,10 @@ class Writer:
         f = self.ts.front if self.ts else {}
         k = 0
         if m.title:
-            self.space(self.line("Title", m.title)._p, f.get("title"))
+            p = self.line("Title", m.title)
+            self.space(p._p, f.get("title"))
+            if f.get("wide"):
+                self.fit(p, f["wide"])
             k = self.cut(k, text(m.title))
         if f.get("rows"):
             self.people(f)

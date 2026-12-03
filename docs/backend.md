@@ -18,7 +18,8 @@ backend.write(doc, out)           # render, then write the file
 - Every model node type is routed (`writer.BLOCKS`, `writer.INLINES`; `ListItem`, `Row`, `Cell`, `BibEntry`, `Meta` and `Document` are handled by their parents). A test fails if a node type is added to the model without a route. A node of an unknown type is an internal error (exit code 1).
 - A node type with a native handler is written as Word structures. `Rule` (a horizontal rule) has no text and writes nothing.
 - A `Footnote` inline is a native Word footnote (Phase 7.5): a `w:footnoteReference` in the text and a `w:footnote` in `word/footnotes.xml` whose paragraphs are in the `footnote text` style; numbered notes use Word's automatic number, symbol and letter marks are custom marks, labels inside a note become bookmarks there ([layout.md](layout.md#footnotes-running-heads-and-page-numbers)).
-- Mathematics stays TeX source text until a later phase (OMML). Display equations carry their numbers as fields, so references to them work (below).
+- Mathematics is Office Math (Phase 8). Before writing, `tejtex.maths` sends every formula of the model to Pandoc in one JSON document (`-t docx`) and keeps the `m:oMath` (inline) or `m:oMathPara` (display) Pandoc writes for it in `Math.omml`; old font switches (`{\bf x}`, `{\cal M}`) and REVTeX's `\alt`, `\agt`, `\openone` are rewritten first. An inline formula is an `m:oMath` inside the paragraph. A display formula ends the paragraph: it becomes a paragraph of its own in the `Equation` style, and the text after it continues in a new paragraph of the same style without first-line indent. A formula Pandoc cannot read stays TeX source text, with a warning that counts them.
+- Equation numbers are inside the equation (below): the formula is an equation array (`m:eqArr`) with `m:maxDist`, each numbered row ends with `#` and the number in parentheses, and Word right-aligns it. An `eqnarray` that Pandoc writes as a matrix becomes an equation array with one row per matrix row and an alignment mark (`&`) before the relation, so that every row can carry its own number.
 - Every package is checked before it is written (below). A package that fails is an internal error, and no file is written.
 
 ## Package
@@ -87,7 +88,7 @@ The model gives every list its numbering instance (abstract definition, level, s
 Limitations:
 
 - One paragraph holds one number, so an item that starts with a nested list shows its number on its own line; LaTeX puts both on one line.
-- Math in a custom label is shown as its TeX source (`\star`) until a later phase.
+- Math in a custom label is shown as its TeX source (`\star`): Word's level text is plain text and cannot hold an equation.
 - enumitem `resume` is reported and not applied; the list restarts.
 
 ## Tables (Stage 4.4, part 1)
@@ -169,13 +170,13 @@ Numbers that LaTeX computes are Word structures that Word recomputes. Inserting,
 
 ```
 Figure {STYLEREF 1 \w}.{SEQ Figure \* ARABIC \s 1}: A plot        → Figure 2.1: A plot
-x = y ({STYLEREF 2 \w}.{SEQ Equation \* ARABIC \s 2})             → (1.2.1)
+x = y #({STYLEREF 2 \w}.{SEQ Equation \* ARABIC \s 2})            → (1.2.1)   (in the equation, right-aligned)
 Theorem {STYLEREF 1 \w}.{SEQ theorem \* ARABIC \s 1} (Main).      → Theorem 1.1 (Main).
 Remark {SEQ remark \* ARABIC}.                                    → Remark 2.
 [{SEQ Bib \* ARABIC}] D. Knuth. The TeXbook. …                    → [1] D. Knuth. …
 ```
 
-This is the pair of fields Word's own Insert ▸ Caption writes with chapter numbering, with the documented `\w` switch (which LibreOffice also understands) in place of Word's `\s`. An unnumbered theorem (`\newtheorem*`) has no field.
+Equation numbers are simple fields (`w:fldSimple`) inside the equation's last argument (`m:d`), which is what Word accepts there; the bookmark wraps them. This is the pair of fields Word's own Insert ▸ Caption writes with chapter numbering, with the documented `\w` switch (which LibreOffice also understands) in place of Word's `\s`. An unnumbered theorem (`\newtheorem*`) has no field.
 
 **Bookmarks.** The bookmark of a caption, equation, theorem or bibliography entry wraps only its number fields, so a `REF` to it gives exactly what LaTeX's `\ref` prints. A heading's bookmark wraps its text; its number comes from the list.
 

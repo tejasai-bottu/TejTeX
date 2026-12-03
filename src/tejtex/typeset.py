@@ -91,8 +91,8 @@ def make(lay, m=None, geo=None):
             lk.leading = round(lay.leading * size / lay.size, 2)
         if st in SPACED:
             near = pool if st != "Caption" else None
-            above = [x for x in (space(e, near, every, -1) for e in es) if x is not None]
-            below = [x for x in (space(e, near, every, 1) for e in es) if x is not None]
+            above = [x for x in (space(e, near, every, -1, lay) for e in es) if x is not None]
+            below = [x for x in (space(e, near, every, 1, lay) for e in es) if x is not None]
             lk.before = round(max(median(above) - gap, 0), 1) if above else None
             lk.after = round(max(median(below) - gap, 0), 1) if below else None
         if st in INDENTED:
@@ -109,6 +109,12 @@ def make(lay, m=None, geo=None):
         if st == "FootnoteText":
             notes(lk, es, every, lay, geo)
         looks[st] = lk
+    eqs = [e for e in every.values() if e.kind == "equation"]
+    pdf = getattr(m, "lines", [])
+    if eqs and pdf:
+        above = [x for x in (clear(e, pdf, -1, lay) for e in eqs) if x is not None]
+        below = [x for x in (clear(e, pdf, 1, lay) for e in eqs) if x is not None]
+        looks["Equation"] = Look(before=round(median(above), 1) if above else None, after=round(median(below), 1) if below else None)
     names = Counter((e.first_font, e.first_size) for e in els if e.style == "Author" and e.first_size > 0)
     if names:
         font, size = names.most_common(1)[0][0]
@@ -174,6 +180,9 @@ def plan(m, every, looks, lay, geo):
     title = next((e for e in metas if e.kind == "title"), None)
     if title:
         out["title"] = before(title, lay.top)
+        t = every[title.id]
+        if abs(t.first - t.last) < 1:
+            out["wide"] = round(t.boxes[0].x1 - t.boxes[0].x0, 1)
     rows = grid(authors)
     prev = bottom(title) if title else lay.top
     for row in rows:
@@ -321,7 +330,34 @@ def flush(b, pdf):
     return len(ls) > 2 and all(abs(x.x1 - b.x1) <= 1 for x in ls[:-1])
 
 
-def space(e, near, every, way):
+def clear(e, pdf, way, lay):
+    b = e.boxes[0] if way < 0 else e.boxes[-1]
+    col = 1 if b.x0 + b.x1 < 2 * lay.left + lay.text_width else 2
+    best = None
+    for x in pdf:
+        if x.page != b.page or x.region != "body" or x.column not in (0, col) or not x.glyphs:
+            continue
+        if way < 0 and x.y < b.y0:
+            d = b.y0 - max(g.y1 for g in x.glyphs)
+        elif way > 0 and x.y - x.size > b.y1:
+            d = min(g.y0 for g in x.glyphs) - b.y1
+        else:
+            continue
+        if d >= 0 and (best is None or d < best):
+            best = d
+    return best
+
+
+def column(c, lay):
+    left = lay.left_even if lay.twoside and c.page % 2 == 0 and lay.left_even else lay.left
+    if lay.columns != 2:
+        return left, left + lay.text_width
+    if c.x0 + c.x1 < 2 * left + lay.text_width:
+        return left, left + lay.column_width
+    return left + lay.text_width - lay.column_width, left + lay.text_width
+
+
+def space(e, near, every, way, lay):
     b = e.boxes[0] if way < 0 else e.boxes[-1]
     if near is None:
         root = top(e, every)
@@ -331,7 +367,8 @@ def space(e, near, every, way):
         if f is e or under(f, e, every) or under(e, f, every):
             continue
         for c in f.boxes:
-            if c.page != b.page or c.x1 <= b.x0 or c.x0 >= b.x1:
+            x0, x1 = column(c, lay) if f.kind == "equation" else (c.x0, c.x1)
+            if c.page != b.page or x1 <= b.x0 or x0 >= b.x1:
                 continue
             d = b.y0 - c.y1 if way < 0 else c.y0 - b.y1
             if d >= -0.5 and (best is None or d < best):

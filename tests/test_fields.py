@@ -213,7 +213,7 @@ def test_numbering_within_a_deep_level_is_reported(real_pandoc, tmp_path):
     ast, rep, s = frontend.read(tmp_path / "main.tex", Config())
     d = ir.build(ast, rep, s, Config())
     assert [(x.level, x.element) for x in rep.diags if x.category == "partial"] == [("warning", "\\numberwithin{equation}{paragraph}")]
-    assert [m.numbers for m in walk(d) if isinstance(m, Math)] == [[("1", None, None, Seq("Equation"))]]
+    assert [m.numbers for m in walk(d) if isinstance(m, Math)] == [[("1", None, None, Seq("Equation"), 0)]]
 
 
 def test_every_link_and_field_points_to_a_bookmark(real_pandoc):

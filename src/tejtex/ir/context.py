@@ -28,6 +28,7 @@ STYLES = [
     Style("BlockText", "Block Text", "paragraph", "Normal"),
     Style("SourceCode", "Source Code", "paragraph", "Normal"),
     Style("Bibliography", "Bibliography", "paragraph", "Normal"),
+    Style("Equation", "Equation", "paragraph", "Normal"),
     Style("FootnoteText", "footnote text", "paragraph", "Normal"),
     Style("Placeholder", "TejTeX Placeholder", "paragraph", "Normal"),
     Style("Hyperlink", "Hyperlink", "character"),

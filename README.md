@@ -11,12 +11,13 @@ What a compiled document contains:
 - **Lists.** Native Word numbering: nesting, restarts, LaTeX's label formats and custom `\item[…]` labels. Enter continues a list, and Tab and Shift+Tab change the level.
 - **Tables.** Editable Word tables with merged cells, repeating header rows, alignment, widths and captions.
 - **Images.** Embedded images, each file stored once, sized as in the source.
+- **Mathematics.** Native Word equations (Office Math) for inline and display mathematics, editable in Word's equation editor; display equations carry their numbers inside the equation.
 - **Numbers.** Figure, table, equation, theorem and bibliography numbers are Word `SEQ` fields with the numbers LaTeX prints, restarted per chapter or section where LaTeX does.
 - **References.** Bookmarks for every `\label`. `\ref`, `\eqref`, `\autoref` and `\cref` to numbered targets and the numbers in `\cite` are Word `REF` fields: Ctrl+click follows them, and Update Field (F9) renumbers them after edits. Other references and `\hyperref` are internal links, and `\href`/`\url` are external links (http, https, ftp and mailto only).
 - **Bibliography.** `thebibliography`, or `.bib` files with `\bibliography` or biblatex's `\addbibresource`, in the order and format of the BibTeX style; every cited key is checked.
 - **Unsupported content.** TikZ, vector images and unknown commands become visible placeholders, and each one is reported with its file, line and column.
 
-Mathematics (as TeX text) is partly supported; footnotes are native Word footnotes. [docs/limitations.md](docs/limitations.md) lists what is supported, partial and unsupported.
+Footnotes are native Word footnotes; a formula Pandoc cannot read stays TeX source, with a warning. [docs/limitations.md](docs/limitations.md) lists what is supported, partial and unsupported.
 
 The [benchmark corpus](corpus/README.md) is the set of papers every stage is measured on; [corpus/STATUS.md](corpus/STATUS.md) has the current numbers.
 

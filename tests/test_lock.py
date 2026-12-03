@@ -7,6 +7,7 @@ from tejtex.cli import main
 from tejtex.errors import Exit
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 WORDS = ("Every strategy reads the posting lists of the query terms and keeps a heap of the best documents, "
          "while the electroencephalographic baseline traverses everything without skipping a single block. ")
 
@@ -23,8 +24,8 @@ def pieces(src, start):
     x = etree.fromstring(zipfile.ZipFile(src.with_suffix(".docx")).read("word/document.xml"))
     for p in x.iter(W + "p"):
         out, cur, kinds = [], "", []
-        for e in p.iter(W + "t", W + "br"):
-            if e.tag == W + "t":
+        for e in p.iter(W + "t", M + "t", W + "br"):
+            if e.tag != W + "br":
                 cur += e.text or ""
             else:
                 out.append(cur)
@@ -62,9 +63,28 @@ def test_page_breaks_in_one_column_only(tmp_path, real_latexmk, real_pandoc):
     assert len(got) > 3 and set(kinds) == {"line"}
 
 
-def test_paragraphs_with_mathematics_are_not_locked(tmp_path, real_latexmk, real_pandoc):
-    src = make(tmp_path, "", "Every " + WORDS.replace("heap", "heap $h_k$") * 3)
+def test_paragraphs_with_native_maths_are_locked_and_with_placeholders_not(tmp_path, real_latexmk, real_pandoc):
+    more = ("Compression shrinks each posting list so that decoding stays cheap, and the cache keeps $c_k$ hot blocks "
+            "of frequently requested terms in memory for the later queries of every user.")
+    src = make(tmp_path, "", "Every " + WORDS.replace("heap", "heap $h_k$") + more)
+    got, kinds = pieces(src, "Every")
+    assert len(got) > 3 and set(kinds) == {"line"}
+    assert ["".join(x.split()) for x in got] == pdf_lines(src)[:len(got)]
+    assert b"m:oMath" in zipfile.ZipFile(src.with_suffix(".docx")).read("word/document.xml")
+    src = make(tmp_path, "", "Every " + WORDS.replace("heap", "heap \\footnotetext{x}") * 3)
     assert pieces(src, "Every")[1] == []
+
+
+def test_page_breaks_before_and_after_display_equations(tmp_path, real_latexmk, real_pandoc):
+    eqs = "\n\\begin{equation}\nf(x)=(x+a)(x+b)\n\\end{equation}\n\\begin{equation}\ng(x)=x^2+(a+b)x+ab\n\\end{equation}\nAfter "
+    got = []
+    for n in (40, 49):
+        d = tmp_path / str(n)
+        d.mkdir()
+        src = make(d, "", "Start " + " ".join(f"word{i}" for i in range(n)) + " " + WORDS * 2 + eqs + WORDS)
+        x = etree.fromstring(zipfile.ZipFile(src.with_suffix(".docx")).read("word/document.xml"))
+        got.append([p.find(f"{W}pPr/{W}pageBreakBefore") is not None for p in x.iter(W + "p")])
+    assert got == [[False, False, False, True], [False, False, True, False]]
 
 
 def test_lines_too_wide_for_word_are_condensed(monkeypatch):

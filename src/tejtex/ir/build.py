@@ -189,6 +189,7 @@ def equation(tex):
     k = body.rfind("\\end{")
     if k >= 0:
         body = body[:k]
+    body = re.sub(r"(?<!\\)%[^\n]*", "", body)
     rows = split_rows(body) if env in ROWS else [body]
     return env in NUMBERED and not star, rows
 
@@ -411,7 +412,7 @@ class Builder:
             return
         numbered, rows = equation(n["c"][1])
         nums = []
-        for r in rows:
+        for k, r in enumerate(rows):
             m = LABEL.search(r)
             label = m[1] if m else None
             tag = TAG.search(r)
@@ -422,7 +423,7 @@ class Builder:
             else:
                 continue
             t = self.ctx.refs.add(label, "equation", text, self.at(label)) if label else None
-            nums.append((text, t.bookmark if t else None, label, None if tag else self.seq("equation")))
+            nums.append((text, t.bookmark if t else None, label, None if tag else self.seq("equation"), k))
         self.info[id(n)] = nums
 
     def image1(self, n):

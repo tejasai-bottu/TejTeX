@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-import zipfile
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -82,8 +81,7 @@ def compare(a, b):
     return diff, pic
 
 
-def editable(m, docx):
-    omml = b"<m:oMath" in zipfile.ZipFile(docx).read("word/document.xml")
+def editable(m):
     kinds = {e.id: e.kind for e in m.els}
     body = [g for g in range(len(m.gl)) if m.line_of(g).region == "body"]
     n = max(len(body), 1)
@@ -94,7 +92,7 @@ def editable(m, docx):
             out["missing"] += 1
         elif k in LOST:
             out["not converted"] += 1
-        elif k in MATH and not omml:
+        elif k in MATH and not m.formulas[m.owner[g]].omml:
             out["tex source"] += 1
         else:
             out["native"] += 1
@@ -158,6 +156,37 @@ def lined(a, b):
             left[x] -= 1
             hit += 1
     return {"same line text": 100 * hit / max(len(xs), 1)}
+
+
+def heights(a, b):
+    out = {}
+    mathy = {e.parent for e in a.els if e.kind == "math"}
+    groups = (("maths paragraphs", [e for e in a.els if e.kind == "paragraph" and e.id in mathy]),
+              ("equations", [e for e in a.els if e.kind == "equation"]))
+    for name, es in groups:
+        seen = fine = 0
+        extra = 0.0
+        for e in es:
+            if e.status != "mapped" or not e.boxes:
+                continue
+            seen += 1
+            f = b.els[e.id]
+            if f.status not in ("mapped", "partial") or not f.boxes:
+                continue
+            d = sum(x.y1 - x.y0 for x in f.boxes) - sum(x.y1 - x.y0 for x in e.boxes)
+            fine += abs(d) <= 0.5 * a.lay.leading
+            extra += d
+        out[name] = seen
+        out[name + " same height"] = 100 * fine / seen if seen else None
+        out[name + " extra height"] = extra if seen else None
+    return out
+
+
+def locked(a):
+    a.breaks()
+    es = [e for e in a.els if e.kind == "paragraph" and e.status == "mapped" and e.boxes and a.locked(e.id)
+          and sum(x.y1 - x.y0 for x in e.boxes) > 1.5 * a.lay.leading]
+    return {"paragraphs locked": 100 * sum(e.id not in a.free for e in es) / len(es) if es else None}
 
 
 def rows(e, r):
@@ -263,7 +292,7 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **lined(a, b), **editable(a, docx),
+        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **lined(a, b), **heights(a, b), **locked(a), **editable(a),
     }
 
 
@@ -292,6 +321,18 @@ def parts(rows):
         ft = f"{num(r['footnotes at foot'], '%')} of {r['footnotes']}" if r["footnotes"] else "–"
         fu = f"{num(r['furniture in place'], '%')} of {r['furniture']}" if r.get("furniture") else "–"
         out.append(f"| {r['name']} | {num(r['title top'], ' pt')} | {num(r['title height'])}/{num(r['title height docx'])} pt | {num(r['body dy'], ' pt')} | {fl} | {ft} | {fu} |")
+    return "\n".join(out)
+
+
+def maths(rows):
+    head = ["paper", "paragraphs with inline maths: same height", "extra height", "display equations: same height", "extra height", "paragraphs locked"]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        cells = []
+        for k in ("maths paragraphs", "equations"):
+            cells.append(f"{num(r.get(k + ' same height'), '%')} of {r[k]}" if r.get(k) else "–")
+            cells.append(num(r.get(k + " extra height"), " pt"))
+        out.append(f"| {r['name']} | " + " | ".join(cells) + f" | {num(r.get('paragraphs locked'), '%')} |")
     return "\n".join(out)
 
 
@@ -357,6 +398,8 @@ def main():
     print(table(rows))
     print()
     print(parts(rows))
+    print()
+    print(maths(rows))
     if args.baseline:
         print()
         print(against(rows, json.loads(Path(args.baseline).read_text(encoding="utf-8-sig"))))

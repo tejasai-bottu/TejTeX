@@ -35,6 +35,7 @@ class Math:
     tex: str
     display: bool = False
     numbers: list = field(default_factory=list)
+    omml: str = ""
 
 
 @dataclass

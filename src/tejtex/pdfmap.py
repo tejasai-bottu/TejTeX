@@ -140,6 +140,7 @@ class Mapper:
         self.texts = {}
         self.flow = []
         self.nodes = {}
+        self.formulas = {}
         self.streams.append(self.flow)
         self.meta(doc.meta)
         self.tops = []
@@ -205,6 +206,7 @@ class Mapper:
                     self.nums[e] = [str(t[0]) for t in x.numbers if t and t[0]]
                 else:
                     e = self.new("math", "Math " + x.tex, own, "", x.tex)
+                self.formulas[e] = x
                 self.gap(stream, e)
             elif isinstance(x, n.Citation):
                 e = self.new("citation", "Citation " + (x.text or ""), own, x.src, x.text)
@@ -360,20 +362,45 @@ class Mapper:
 
     def breaks(self):
         out = {}
-        self.free = {self.block(e.parent) for e in self.els if e.kind in ("math", "placeholder")}
-        hits, words = Counter(), Counter()
+        self.free = {self.block(e.parent) for e in self.els if e.kind == "placeholder" or e.kind in ("math", "equation") and not self.formulas[e.id].omml}
+        hits, words, prev = Counter(), Counter(), {}
         for s in self.streams:
             for at in s:
                 if at.kind == "t" and at.node is not None:
-                    words[self.block(at.el)] += len(at.toks)
-                    hits[self.block(at.el)] += sum(j is not None for j in at.hit)
+                    b = self.block(at.el)
+                    words[b] += len(at.toks)
+                    for j in at.hit:
+                        if j is None:
+                            continue
+                        hits[b] += 1
+                        if j < prev.get(b, -1):
+                            self.free.add(b)
+                        prev[b] = j
         self.free |= {b for b in words if hits[b] < 0.95 * words[b]}
         for s in self.streams:
             main = s is self.flow
             last = None
             for at in s:
+                if at.kind == "s" and self.els[at.el].kind == "equation":
+                    e = self.els[at.el]
+                    li, end = self.line_at(e), self.line_at(e, -1)
+                    if li is None or end is None or not self.locked(at.el) or self.block(e.parent) in self.free:
+                        last = None
+                        continue
+                    if last is not None:
+                        self.mark(out, last, (at, 0, li), None, main)
+                    last = (at, 0, end, None)
+                    continue
                 if at.kind == "s" and self.els[at.el].kind not in INLINE:
                     last = None
+                if at.kind == "s" and at.el in self.formulas and last is not None:
+                    li = self.line_at(self.els[at.el])
+                    if li is not None and li != last[2] and self.block(at.el) == self.block(last[0].el) and self.block(at.el) not in self.free:
+                        x, y = self.lines[last[2]], self.lines[li]
+                        if (x.page, x.column) == (y.page, y.column):
+                            out.setdefault(id(self.formulas[at.el]), []).append((0, "line", x.x1 - x.x0))
+                    if li is not None:
+                        last = (last[0], last[1], li, None)
                 if at.kind != "t":
                     continue
                 fixed = not self.locked(at.el)
@@ -394,6 +421,16 @@ class Mapper:
                     last = (at, k, li, spots)
         return {k: sorted(v) for k, v in out.items()}
 
+    def line_at(self, e, k=0):
+        if e.status not in ("mapped", "partial") or not e.boxes:
+            return None
+        b = e.boxes[k]
+        for i in range(len(self.lines)) if k == 0 else reversed(range(len(self.lines))):
+            ln = self.lines[i]
+            if ln.page == b.page and ln.region == "body" and b.y0 - 1 <= ln.y <= b.y1 + 1 and ln.x0 <= b.x1 and ln.x1 >= b.x0:
+                return i
+        return None
+
     def mark(self, out, a, b, spots, main):
         x, y = self.lines[a[2]], self.lines[b[2]]
         if (x.page, x.column) == (y.page, y.column):
@@ -402,12 +439,20 @@ class Mapper:
             kind = "page"
         else:
             return
-        if self.block(a[0].el) != self.block(b[0].el):
+        if self.els[b[0].el].kind == "equation":
+            if kind == "page":
+                out.setdefault(id(self.formulas[b[0].el]), []).append((0, kind, None))
+            return
+        eq = self.els[a[0].el].kind == "equation"
+        if self.block(self.els[a[0].el].parent if eq else a[0].el) != self.block(b[0].el):
             node = self.nodes.get(self.block(b[0].el))
             if kind != "line" and node is not None:
                 out.setdefault(id(node), []).append((-1, kind, None))
         elif self.block(b[0].el) in self.free:
             return
+        elif eq:
+            if kind == "page":
+                out.setdefault(id(self.formulas[a[0].el]), []).append((1, kind, None))
         elif spots:
             out.setdefault(id(b[0].node), []).append((spots[b[1]], kind, x.x1 - x.x0))
         elif a[3]:

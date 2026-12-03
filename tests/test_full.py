@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 from helpers import W, fields, labels, links, marks, part, words
-from tejtex import backend, frontend, ir
+from tejtex import backend, frontend, ir, maths
 from tejtex.backend.check import check
 from tejtex.cli import main
 from tejtex.config import Config
@@ -17,7 +17,9 @@ R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 def full():
     ast, rep, s = frontend.read(DATA / "full" / "main.tex", Config())
-    return backend.render(ir.build(ast, rep, s, Config())), rep
+    d = ir.build(ast, rep, s, Config())
+    maths.convert(d, ast["pandoc-api-version"], Config())
+    return backend.render(d), rep
 
 
 def styles_of(data):

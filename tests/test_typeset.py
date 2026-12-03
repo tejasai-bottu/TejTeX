@@ -9,7 +9,7 @@ from tejtex import backend, typeset
 from tejtex.backend.check import check
 from tejtex.ir.nodes import Footnote, Heading, Meta, Paragraph, TextRun
 from tejtex.layout import Layout
-from tejtex.typeset import Look, Typeset, family, make
+from tejtex.typeset import Look, Typeset, clear, family, make
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -211,6 +211,7 @@ def test_title_block_from_the_pdf_baselines():
     t = make(lay(), front_map())
     f = t.front
     assert f["title"] == round(113.76 - (13.6 * 17.2 / 10.95 - 0.2222 * 17) - 72, 1)
+    assert f["wide"] == 212
     assert f["rows"] == [[(94.0, 306.0, [0]), (306.0, 518.0, [1])]]
     assert f["authors"][0] == f["authors"][1] > 0
     text, runin, gap = f["label"]
@@ -219,6 +220,20 @@ def test_title_block_from_the_pdf_baselines():
     assert (lab.bold, lab.align, lab.size) == (True, "center", 10.0)
     assert all((t.looks[s].before, t.looks[s].after) == (0, 0) for s in typeset.FRONT)
     assert make(lay(), front_map(True)).front["label"][:2] == ("Abstract", True)
+
+
+def test_one_line_title_too_wide_for_word_is_condensed(monkeypatch):
+    from tejtex.backend import writer
+    monkeypatch.setattr(writer, "width", lambda s, *a: 8.0 * len(s))
+    t = make(lay(), front_map())
+    meta = Meta(title=[TextRun("A title of thirty characters.")], authors=[[TextRun("A")], [TextRun("B")]])
+    sp = lambda data: part(data, "word/document.xml").find(f".//{W}r/{W}rPr/{W}spacing")
+    assert sp(backend.render(doc([], meta=meta), None, t)).get(W + "val") == "-15"
+    t.front["wide"] = 250
+    assert sp(backend.render(doc([], meta=meta), None, t)) is None
+    m = front_map()
+    m.elements[0].last += 20
+    assert "wide" not in make(lay(), m).front
 
 
 def test_title_block_needs_every_title_element_on_page_one():
@@ -340,3 +355,29 @@ def test_indented_block_with_flush_lines_is_justified():
     assert typeset.align([e], lay(), None, False, full) == "both"
     ragged = [ln(308, 150, 462), ln(320, 130, 482), ln(332, 160, 452), ln(344, 230, 382)]
     assert typeset.align([e], lay(), None, False, ragged) == "center"
+
+
+def test_heading_space_counts_a_centred_equation_above_it():
+    m = SimpleNamespace(elements=[
+        el(0, "BodyText", "CMR10", 10.9, box(1, 100, 200, 512, 230)),
+        el(1, "", "CMR10", 10.9, box(1, 250, 240, 360, 260), "equation", 0),
+        el(2, "Heading1", "CMBX12", 14.3, box(1, 100, 280, 200, 294), "heading"),
+        el(3, "BodyText", "CMR10", 10.9, box(1, 100, 310, 512, 400)),
+    ])
+    h = make(lay(), m).looks["Heading1"]
+    assert h.before == round(20 - (13.6 - 10.95), 1)
+    m.elements[1].boxes = [box(1, 400, 240, 470, 260)]
+    assert make(lay(columns=2, column_width=200, column_sep=12), m).looks["Heading1"].before == round(50 - (13.6 - 10.95), 1)
+
+
+def test_equation_space_is_the_visible_gap_to_the_lines_around():
+    B = SimpleNamespace
+    lay = B(left=72, text_width=400)
+    e = B(boxes=[B(page=1, x0=200, x1=300, y0=300, y1=320)])
+    pdf = [B(page=1, region="body", column=0, y=y, size=10, glyphs=[B(y0=y - 9, y1=y + 2)]) for y in (250, 290, 340, 380)]
+    pdf.append(B(page=1, region="footer", column=0, y=330, size=10, glyphs=[B(y0=321, y1=332)]))
+    pdf.append(B(page=2, region="body", column=0, y=295, size=10, glyphs=[B(y0=286, y1=297)]))
+    assert clear(e, pdf, -1, lay) == 8
+    assert clear(e, pdf, 1, lay) == 11
+    pdf[1].column = 2
+    assert clear(e, pdf, -1, lay) == 48

@@ -148,3 +148,18 @@ def test_same_line_text_counts_whole_lines():
     rows = [{"name": "p", "pages": 1, "pages docx": 1, **{k: 50.0 for k in fc.MAIN}}]
     old = [{k: v for k, v in rows[0].items() if k != "same line text"}]
     assert "– → 50.0%" in fc.against(rows, old)
+
+
+def test_heights_of_maths_paragraphs_and_equations():
+    def e(i, kind, h, parent=-1, status="mapped"):
+        return SimpleNamespace(id=i, kind=kind, parent=parent, status=status, boxes=[SimpleNamespace(page=1, x0=72, y0=100, x1=300, y1=100 + h)] if h else [])
+
+    lay = SimpleNamespace(leading=12.0)
+    tex = SimpleNamespace(lay=lay, els=[e(0, "paragraph", 36), e(1, "math", 10, 0), e(2, "paragraph", 24), e(3, "equation", 20), e(4, "equation", 30)])
+    word = SimpleNamespace(els=[e(0, "paragraph", 40), e(1, "math", 10, 0), e(2, "paragraph", 24), e(3, "equation", 60), e(4, "equation", 0, status="missing")])
+    r = fc.heights(tex, word)
+    assert (r["maths paragraphs"], r["maths paragraphs same height"], r["maths paragraphs extra height"]) == (1, 100.0, 4.0)
+    assert (r["equations"], r["equations same height"], r["equations extra height"]) == (2, 0.0, 40.0)
+    m = SimpleNamespace(lay=lay, els=tex.els, free={0}, breaks=lambda: None, locked=lambda i: True)
+    assert fc.locked(m)["paragraphs locked"] == 50.0
+    assert "100.0% of 1" in fc.maths([{"name": "p", **r, "paragraphs locked": 50.0}])

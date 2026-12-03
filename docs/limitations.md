@@ -15,7 +15,8 @@ This is the state at the end of Phase 5. Every construct TejTeX cannot convert i
 | Tables | `tabular`, `longtable`, `\multicolumn`, `\multirow`, header rows, `l`/`c`/`r`, `p{0.4\linewidth}` | `w:tbl` with merged cells, repeating header rows, alignment and widths |
 | Images | `\includegraphics` with PNG, JPEG, GIF, BMP or TIFF; `width`, `height` in any LaTeX unit or as a fraction of `\linewidth`/`\textheight` | Inline pictures in `word/media/`, each file stored once |
 | Figures and captions | `figure`, `table`, `\caption` | `Figure 1: …` below the figure and `Table 1: …` above the table, in Word's `caption` style; the number is a `SEQ` field (with `STYLEREF` for chapter numbers) |
-| Equation numbers | numbered `equation`, `align`, `gather`, … rows, `\nonumber`, `\tag`, `\numberwithin` | `(1)` or `(2.1)` after the equation, as `SEQ Equation` fields; `\tag` stays text |
+| Mathematics | `$…$`, `\(…\)`, `\[…\]`, `equation`, `align`, `gather`, `multline`, `eqnarray`, `cases`, matrices, the amsmath and amssymb symbols that Pandoc's texmath reads; old font switches (`{\bf x}`, `{\cal M}`) and REVTeX's `\alt`, `\agt`, `\openone` | Office Math (OMML): inline formulas in the paragraph, display equations as centred paragraphs of the `Equation` style |
+| Equation numbers | numbered `equation`, `align`, `gather`, `eqnarray`, … rows, `\nonumber`, `\tag`, `\numberwithin` | `(1)` or `(2.1)` inside the equation, right-aligned with Word's `#` equation-number mechanism, as `SEQ Equation` fields; one number per numbered row; `\tag` stays text |
 | Theorem numbers | `\newtheorem` with shared counters (`[theorem]`), numbering within a section or chapter (`[section]`), `\newtheorem*` | `SEQ` fields per counter, restarted at the right heading level |
 | Bookmarks | `\label` on headings, figures, tables, equations, theorems, items, footnotes and other environments; `\bibitem` | Word bookmarks with valid, unique names |
 | Cross-references | `\ref`, `\eqref`, `\autoref`, `\cref`, `\Cref` to headings, figures, tables, equations and theorems | `REF` fields to the bookmark (`\h`: Ctrl+click follows them), updated with the numbers |
@@ -30,7 +31,8 @@ This is the state at the end of Phase 5. Every construct TejTeX cannot convert i
 
 | Feature | What happens | Planned |
 |---|---|---|
-| Mathematics | Written as its TeX source; display equations carry their numbers `(1)` as fields and bookmarks, so `\eqref` works | Office Math (OMML), a later phase |
+| Mathematics Pandoc cannot read | A formula with commands texmath does not know (a macro from a package or the preamble) stays TeX source in the paragraph, with a warning that counts them; its numbers are fields as before | — |
+| `subequations` | The equations are native, but their letters (6a, 6b) are not produced ([GAPS.md](../corpus/GAPS.md) F01) | Phase 9 |
 | Footnotes | Native Word footnotes at the foot of the page since Phase 7.5. REVTeX's reprint style prints body notes in the bibliography and table notes under the table; the DOCX has them at the page foot | [GAPS.md](../corpus/GAPS.md) F03, A07 |
 | Bibliography format | One numeric format close to BibTeX's `plain` for every style; author-year styles (natbib `\citet`, biblatex `authoryear`) are still numeric. The entry text is static, so editing a `.bib` file needs a new compile | Native Word sources were investigated and not adopted ([ADR 0003](decisions/0003-word-citations.md)) |
 | Theorem numbers from packages | An environment whose `\newtheorem` is not in the source (a `.sty` file, thmtools `\declaretheorem`) keeps Pandoc's number as static text, with an `info` diagnostic | — |
@@ -41,7 +43,7 @@ This is the state at the end of Phase 5. Every construct TejTeX cannot convert i
 | Fixed column widths | `p{3cm}` arrives without a size and is treated like an automatic column | — |
 | An item that starts with a nested list | Its number is on its own line; LaTeX puts both labels on one line | — |
 | enumitem | `resume`, labels with text (`Step \arabic*:`) and `itemize` labels are reported; the list uses its default format and restarts | — |
-| Custom item labels with mathematics | Shown as TeX (`\star`) | With OMML |
+| Custom item labels with mathematics | Shown as TeX (`\star`): a Word list label is plain text and cannot hold an equation | — |
 | Links to other targets | `javascript:`, `file:`, `data:` and relative links keep their text without a link (warning) | By design |
 
 ## Unsupported — visible placeholder and diagnostic
@@ -78,6 +80,6 @@ The same documents were checked in Microsoft Word 16.0.20625 (Office16, Windows 
 
 ## Known unresolved issues
 
-- Mathematics (OMML), native footnotes and the TikZ/vector-image renderer are later phases.
+- The TikZ/vector-image renderer is a later phase.
 - There is no size limit for embedded image files yet (Phase 6 limits).
 - Windows has no CPU or memory limit for Pandoc apart from Pandoc's own `+RTS -M` (Phase 6).
