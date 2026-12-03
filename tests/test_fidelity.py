@@ -112,6 +112,40 @@ def test_regions_separate_title_body_floats_and_footnotes():
     assert "| x | -20.0 pt | 60.0/70.0 pt | -29.0 pt | 50.0% of 2 | 50.0% of 2 |" in fc.parts([{"name": "x", **r}])
 
 
+def test_floats_on_the_pdf_page_and_column():
+    def e(i, kind, *bs, status="mapped"):
+        return SimpleNamespace(id=i, kind=kind, name=f"{kind} {i}", parent=-1, status=status, boxes=list(bs))
+
+    def b(page, x0, y0, w=200):
+        return SimpleNamespace(page=page, x0=x0, y0=y0, x1=x0 + w, y1=y0 + 50)
+
+    lay = SimpleNamespace(columns=2, left=50, text_width=500, column_width=240)
+    a = SimpleNamespace(lay=lay, els=[e(0, "figure", b(1, 60, 100)), e(1, "table", b(1, 320, 100)), e(2, "table", b(2, 60, 80, 480)),
+                                      e(3, "paragraph", b(1, 60, 300))])
+    w = SimpleNamespace(lay=lay, els=[e(0, "figure", b(1, 60, 400)), e(1, "table", b(1, 60, 100)), e(2, "table", status="missing"),
+                                      e(3, "paragraph", b(1, 60, 300))])
+    r = fc.placed(a, w)
+    assert r["floats on page"] == pytest.approx(200 / 3) and r["floats in column"] == pytest.approx(100 / 3)
+    assert r["float places"] == [["figure 0", 1, 1, 100, 1, 1, 400], ["table 1", 1, 2, 100, 1, 1, 100], ["table 2", 2, 3, 80, None, None, None]]
+    t = fc.floating([{"name": "x", "floats": 3, "floats in place": 0.0, "float overlaps": 1, **r}])
+    assert "| x | 3 | 66.7% | 33.3% | 0.0% | 1 |" in t and "| x | table 2 | 2, both, 80 pt | not found |" in t
+    assert fc.placed(SimpleNamespace(lay=SimpleNamespace(columns=1), els=[]), w)["floats on page"] is None
+
+
+def test_float_overlaps_count_glyphs_of_other_elements_inside_a_float():
+    g = lambda x, y: SimpleNamespace(x0=x, y0=y, x1=x + 5, y1=y + 8)
+    box = SimpleNamespace(page=1, x0=100, y0=100, x1=300, y1=200)
+    els = [SimpleNamespace(id=0, kind="table", parent=-1, status="mapped", boxes=[box]),
+           SimpleNamespace(id=1, kind="cell", parent=0, status="mapped", boxes=[]),
+           SimpleNamespace(id=2, kind="paragraph", parent=-1, status="mapped", boxes=[]),
+           SimpleNamespace(id=3, kind="figure", parent=-1, status="mapped", boxes=[SimpleNamespace(page=1, x0=100, y0=300, x1=300, y1=400)])]
+    line = SimpleNamespace(page=1)
+    b = SimpleNamespace(els=els, gl=[g(120, 120), g(150, 150), g(150, 250)], owner=[1, 2, 2], line_of=lambda i: line)
+    assert fc.overlaps(b) == {"float overlaps": 1}
+    b.owner = [1, 1, 2]
+    assert fc.overlaps(b) == {"float overlaps": 0}
+
+
 def test_against_a_baseline_paper_by_paper():
     old = {"name": "x", "pages": 2, "pages docx": 3, **{k: 50.0 for k in fc.MAIN}}
     new = {"name": "x", "pages": 2, "pages docx": 2, **{k: 40.0 for k in fc.MAIN}}

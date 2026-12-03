@@ -189,6 +189,56 @@ def locked(a):
     return {"paragraphs locked": 100 * sum(e.id not in a.free for e in es) / len(es) if es else None}
 
 
+def side(b, lay):
+    if getattr(lay, "columns", 1) != 2:
+        return 0
+    if b.x1 - b.x0 > lay.column_width + 5:
+        return 3
+    return 1 if b.x0 + b.x1 < 2 * lay.left + lay.text_width else 2
+
+
+def placed(a, b):
+    out = {"floats on page": None, "floats in column": None, "float places": []}
+    n = page = col = 0
+    for e in a.els:
+        if e.kind not in FLOATS or e.status != "mapped" or not e.boxes or e.id >= len(b.els):
+            continue
+        f = b.els[e.id]
+        u = e.boxes[0]
+        v = f.boxes[0] if f.status in ("mapped", "partial") and f.boxes else None
+        n += 1
+        page += bool(v and u.page == v.page)
+        col += bool(v and u.page == v.page and side(u, a.lay) == side(v, a.lay))
+        w = [v.page, side(v, a.lay), round(v.y0)] if v else [None, None, None]
+        out["float places"].append([e.name, u.page, side(u, a.lay), round(u.y0), *w])
+    if n:
+        out["floats on page"] = 100 * page / n
+        out["floats in column"] = 100 * col / n
+    return out
+
+
+def overlaps(b):
+    up = {e.id: e.parent for e in b.els}
+    n = 0
+    for f in b.els:
+        if f.kind not in FLOATS or f.status not in ("mapped", "partial") or not f.boxes:
+            continue
+        hit = False
+        for g, gl in enumerate(b.gl):
+            o = b.owner[g]
+            while o is not None and o >= 0 and o != f.id:
+                o = up.get(o, -1)
+            if b.owner[g] is None or o == f.id:
+                continue
+            page = b.line_of(g).page
+            x, y = (gl.x0 + gl.x1) / 2, (gl.y0 + gl.y1) / 2
+            if any(k.page == page and k.x0 + 1 < x < k.x1 - 1 and k.y0 + 1 < y < k.y1 - 1 for k in f.boxes):
+                hit = True
+                break
+        n += hit
+    return {"float overlaps": n}
+
+
 def rows(e, r):
     return sum(max(round((x.y1 - x.y0 - e.size) / (r * e.size)) + 1, 1) for x in e.boxes)
 
@@ -292,7 +342,7 @@ def check(p, how, out, work):
         "name": p["name"], "class": p["class"], "renderer": how, "pages": len(la), "pages docx": len(wo),
         "page size": bool(wo) and abs(la[0].size[0] - wo[0].size[0]) <= 1 and abs(la[0].size[1] - wo[0].size[1]) <= 1,
         "visual difference": 100 * sum(diffs) / len(diffs), "per page": [round(100 * x, 1) for x in diffs],
-        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **lined(a, b), **heights(a, b), **locked(a), **editable(a),
+        **places(a, b), **looks(a, b), **regions(a, b), **furnished(a, b), **lined(a, b), **heights(a, b), **locked(a), **placed(a, b), **overlaps(b), **editable(a),
     }
 
 
@@ -334,6 +384,21 @@ def maths(rows):
             cells.append(num(r.get(k + " extra height"), " pt"))
         out.append(f"| {r['name']} | " + " | ".join(cells) + f" | {num(r.get('paragraphs locked'), '%')} |")
     return "\n".join(out)
+
+
+def floating(rows):
+    head = ["paper", "floats", "on the PDF's page", "in the PDF's column", "in place", "overlapping other text"]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    where = ["| paper | float | PDF page, column, top | Word page, column, top |", "|---|---|---|---|"]
+    cols = {0: "–", 1: "left", 2: "right", 3: "both"}
+    for r in rows:
+        if not r.get("floats"):
+            continue
+        out.append(f"| {r['name']} | {r['floats']} | {num(r.get('floats on page'), '%')} | {num(r.get('floats in column'), '%')} | {num(r['floats in place'], '%')} | {r.get('float overlaps', '–')} |")
+        for name, p, c, y, wp, wc, wy in r.get("float places", []):
+            word = f"{wp}, {cols[wc]}, {wy} pt" if wp else "not found"
+            where.append(f"| {r['name']} | {name} | {p}, {cols[c]}, {y} pt | {word} |")
+    return "\n".join(out + [""] + where)
 
 
 def against(rows, base):
@@ -400,6 +465,8 @@ def main():
     print(parts(rows))
     print()
     print(maths(rows))
+    print()
+    print(floating(rows))
     if args.baseline:
         print()
         print(against(rows, json.loads(Path(args.baseline).read_text(encoding="utf-8-sig"))))

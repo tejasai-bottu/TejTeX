@@ -11,6 +11,7 @@ What a compiled document contains:
 - **Lists.** Native Word numbering: nesting, restarts, LaTeX's label formats and custom `\item[…]` labels. Enter continues a list, and Tab and Shift+Tab change the level.
 - **Tables.** Editable Word tables with merged cells, repeating header rows, alignment, widths and captions.
 - **Images.** Embedded images, each file stored once, sized as in the source.
+- **Floats.** With `tejtex build`, figures and tables that LaTeX moved to the top of a page or column are placed there in Word (page-anchored frames and floating tables, still editable); wide figures span both columns.
 - **Mathematics.** Native Word equations (Office Math) for inline and display mathematics, editable in Word's equation editor; display equations carry their numbers inside the equation.
 - **Numbers.** Figure, table, equation, theorem and bibliography numbers are Word `SEQ` fields with the numbers LaTeX prints, restarted per chapter or section where LaTeX does.
 - **References.** Bookmarks for every `\label`. `\ref`, `\eqref`, `\autoref` and `\cref` to numbered targets and the numbers in `\cite` are Word `REF` fields: Ctrl+click follows them, and Update Field (F9) renumbers them after edits. Other references and `\hyperref` are internal links, and `\href`/`\url` are external links (http, https, ftp and mailto only).

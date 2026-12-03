@@ -168,6 +168,9 @@ def build(src, out, cfg, map_out=None):
     ts = typeset.make(lay, m, geo)
     if ts and not cfg.reflow:
         ts.cuts = getattr(m, "cuts", {})
+        ts.floats = typeset.floats(m, lay, geo) if m else {}
+        ts.flat = typeset.flat(m, ts.floats)
+        ts.heads = typeset.heads(m, ts.looks, lay, ts.floats) if m else {}
     write_doc(doc, out, geo, ts)
     if map_out and m is not None:
         write_map(m, src, Path(map_out))

@@ -196,6 +196,20 @@ A field is written as runs: `w:fldChar begin`, `w:instrText` with the code, `w:f
 
 The cached results come from the model, never from the backend. `tests/helpers.py::update` replays Word's rules for `SEQ`, `STYLEREF` and `REF` on a package; the tests check that an update would change nothing, and that inserting or moving content changes the numbers the way Word does.
 
+## Floats at the PDF's place (Phase 9.1)
+
+With a layout (`tejtex build`), `Typeset.floats` lists the figures and tables to place, keyed by the paragraph, heading or display equation they go before; `Writer.place` writes them there instead of at their place in the text:
+
+- **Figure** → its paragraphs (image or placeholder, caption) share one `w:framePr`: anchored to the page (`hAnchor`, `vAnchor` = `page`), at the PDF's left edge and width, `h` at least the PDF's height, `wrap="around"`, `vSpace` = the PDF's gap below (4–24 pt). The first paragraph's space before puts the content at the PDF's top inside the free band.
+- **Table** → the caption paragraphs are a frame without vertical spacing; the table gets `w:tblpPr` (page-anchored, at the PDF's table body, `bottomFromText` = the gap below) and `w:tblOverlap never`. It stays a normal Word table.
+- **Stacking.** Floats of one page are written in column order, top to bottom; the next float in the same column starts below the previous one's Word height (frames: paragraph heights from the fonts and style spacing; tables: rows from cell widths and paragraph heights, plus 3 pt a row).
+- **Page break.** A *Page break before* on the anchor moves to the first float paragraph: a frame written before a paragraph with a page break would land on the previous page.
+- **Wide floats** (`col` 0 in a two-column document) are written at the full text width.
+- **Equations on float pages** (`Typeset.flat`) have no space before; the space goes to the previous paragraph's space after (the larger of both after another equation).
+- **Headings on float pages** (`Typeset.heads`) get the PDF's space before.
+
+Word behaviour these choices rest on is in [phase9-test-report.md](phase9-test-report.md).
+
 ## Validation (`backend/check.py`)
 
 `check(data)` returns a list of problems; empty means the package passed. It runs on every output before it is written.

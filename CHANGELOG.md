@@ -2,6 +2,15 @@
 
 All dates are 2026. Version 0.1.0 is not released yet.
 
+## Phase 9 — Floats and complex structures
+
+### 9.1 Floats at the PDF's place
+- `tejtex build` places figures and tables that LaTeX moved (`[t]`, `[b]`, `[p]`, `figure*`) at their PDF position: a figure is a Word frame anchored to the page, as tall as the PDF's float, with the PDF's gap below; a table stays a native Word table, floating (`w:tblpPr`) under a framed caption; a wide float spans both columns. Floats that LaTeX set where they are in the text, and floats the element map finds only in part, stay in the text. The float goes before the first paragraph, heading or display equation on its PDF page and takes that paragraph's page break.
+- In two-column layouts only floats at the top of a column move; Word wraps the other column's text around a float placed elsewhere, so those wait for column locking (GAPS F07).
+- On pages with placed floats a display equation's space above becomes the previous paragraph's space below (Word draws an equation with space above lower than its line when a frame is on the page, and the next paragraph overlapped it), and a heading after text takes its space above from the PDF when that differs from its style by more than 3 pt.
+- `scripts/fidelity_check.py`: floats on the PDF's page, in its column, in place, floats that overlap other text, and every float's page, column and top in both PDFs.
+- Word on 12 papers against Phase 8: visual difference 55.0 → 54.2%; elsevier-article 83.4 → 78.8% (table and figure above the last equation as in the PDF, page 4 83.8 → 65.6%), aps-revtex 48.9 → 47.4% (wide Figure 2 at the top of page 5), twocol-tables 76.4 → 73.6% (Tables 1 and 2 at the top of their columns within 2 pt; same page 79.3 → 74.4% because `table*` is still in column 2, D01); no float overlaps other text; fields update correctly in Word. Details in [docs/phase9-test-report.md](docs/phase9-test-report.md); results in `corpus/fidelity/9.1-word.json`.
+
 ## Phase 8 — Native Word equations
 
 - Mathematics is written as native Word equations (Office Math, OMML) instead of TeX source: TejTeX sends every formula of the document model to Pandoc in one batch (`tejtex.maths`) and puts the result in the document's paragraphs. Old font switches (`{\bf x}`, `{\cal M}`, `{\rm d}`) and REVTeX's `\alt`, `\agt`, `\openone` are rewritten for Pandoc first; the source stays as it is. A formula Pandoc cannot read stays TeX source, with a warning that counts them; all 126 formulas of the corpus convert.

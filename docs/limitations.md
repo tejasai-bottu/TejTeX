@@ -39,7 +39,8 @@ This is the state at the end of Phase 5. Every construct TejTeX cannot convert i
 | Numbering within deep levels | Word restarts a sequence only at heading levels 1–3. `\numberwithin` at a deeper level is reported and its numbers run on through the document; a theorem numbered within a deeper level keeps Pandoc's number as static text (`info`) | — |
 | Unnumbered headings and sequences | A starred `\chapter*` (or `\section*` in an article) restarts chapter-relative sequences in Word, because it still has the `heading 1` style, but not in LaTeX. A chapter-relative number before the first chapter (LaTeX's `0.1`) has no heading to refer to and shows Word's "no text of specified style" error after an update | — |
 | Table borders | Every table uses the `Table` style (Word's `Table Grid` look). Pandoc does not pass on `|`, `\hline` or booktabs rules | Per-table rules need a source-level pass |
-| Table captions | Always above the table; Pandoc does not pass on where the caption was | — |
+| Table captions | Always above the table; Pandoc does not pass on where the caption was | Phase 9 |
+| Float positions | `tejtex build` places figures and tables at the PDF's position in one-column layouts and at the top of a column in two-column layouts (frames and floating tables). Two-column floats elsewhere stay in the text at their anchors; floats the map finds only in part (drawn pictures, TikZ placeholders, the ACM teaser) are not placed; a float stacked under a table starts below the table's estimated Word height | Phase 9 (with column locking, [GAPS.md](../corpus/GAPS.md) F07) |
 | Fixed column widths | `p{3cm}` arrives without a size and is treated like an automatic column | — |
 | An item that starts with a nested list | Its number is on its own line; LaTeX puts both labels on one line | — |
 | enumitem | `resume`, labels with text (`Step \arabic*:`) and `itemize` labels are reported; the list uses its default format and restarts | — |

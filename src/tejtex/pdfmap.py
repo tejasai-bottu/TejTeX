@@ -1570,6 +1570,8 @@ def make(doc, pdf, lay, folder, root):
     out.lines = m.lines
     out.cuts = m.breaks()
     out.lead = m.ahead()
+    out.tops = m.tops
+    out.formulas = m.formulas
     return out
 
 

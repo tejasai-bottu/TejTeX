@@ -5,6 +5,7 @@ from docx.opc.part import XmlPart
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Pt, Twips
+from docx.text.paragraph import Paragraph as Para
 from lxml import etree
 
 from ..errors import Exit, TejtexError
@@ -104,6 +105,44 @@ def gap(st, k):
     return 0.0
 
 
+def lead(st):
+    while st is not None:
+        v = st.paragraph_format.line_spacing
+        if v is not None and not isinstance(v, float):
+            return v.pt
+        st = st.base_style
+    return 0.0
+
+
+def framed(p, x, y, w, space, h=0):
+    pr = p.find(qn("w:pPr"))
+    if pr is None:
+        pr = OxmlElement("w:pPr")
+        p.insert(0, pr)
+    f = OxmlElement("w:framePr")
+    for k, v in (("w", w), ("h", h), ("hRule", "atLeast"), ("hSpace", 0), ("vSpace", space), ("wrap", "around"), ("hAnchor", "page"),
+                 ("vAnchor", "page"), ("x", x), ("y", y)):
+        f.set(qn("w:" + k), v if isinstance(v, str) else str(round(v * 20)))
+    k = 0
+    for i, c in enumerate(pr):
+        if c.tag in (qn("w:pStyle"), qn("w:keepNext"), qn("w:keepLines"), qn("w:pageBreakBefore")):
+            k = i + 1
+    pr.insert(k, f)
+
+
+def floated(t, x, y, below):
+    pr = t.find(qn("w:tblPr"))
+    f = OxmlElement("w:tblpPr")
+    for k, v in (("leftFromText", 0), ("rightFromText", 0), ("topFromText", 0), ("bottomFromText", below), ("vertAnchor", "page"),
+                 ("horzAnchor", "page"), ("tblpX", x), ("tblpY", y)):
+        f.set(qn("w:" + k), v if isinstance(v, str) else str(round(v * 20)))
+    o = OxmlElement("w:tblOverlap")
+    o.set(qn("w:val"), "never")
+    k = 1 if pr.find(qn("w:tblStyle")) is not None else 0
+    pr.insert(k, f)
+    pr.insert(k + 1, o)
+
+
 def numbered(b):
     return bool(b.number and b.caption and isinstance(b.caption[0], Paragraph))
 
@@ -142,6 +181,11 @@ class Writer:
             if r.kind == "hyperlink":
                 self.d.part.rels.add_relationship(RT.HYPERLINK, r.target, r.id, True)
         self.cuts = dict(ts.cuts) if ts else {}
+        self.floats = dict(ts.floats) if ts else {}
+        self.moved = {id(a["node"]) for v in self.floats.values() for a in v}
+        self.placing = False
+        self.flat = ts.flat if ts else set()
+        self.heads = ts.heads if ts else {}
         self.box = self.d
         self.pending = []
         self.tail = None
@@ -276,6 +320,16 @@ class Writer:
     def block(self, b):
         if type(b) not in BLOCKS:
             raise TejtexError(f"the backend has no handler for {type(b).__name__}", Exit.INTERNAL)
+        if id(b) in self.moved and not self.placing:
+            return
+        group = self.floats.pop(id(b), None)
+        if group:
+            body = self.d.element.body
+            first = self.place(group)
+            old = set(body)
+            self.block(b)
+            self.lift(next((k for k in body if k not in old and k.tag == qn("w:p")), None), first)
+            return
         f = BLOCKS[type(b)]
         if type(b) not in (Paragraph, Heading):
             self.fresh = False
@@ -288,6 +342,97 @@ class Writer:
             return
         for s in block_lines(b):
             self.para(s)
+
+    def lift(self, p, first):
+        pb = p.find(f"{qn('w:pPr')}/{qn('w:pageBreakBefore')}") if p is not None else None
+        if pb is not None and first is not None and first.tag == qn("w:p"):
+            pb.getparent().remove(pb)
+            pr = first.find(qn("w:pPr"))
+            pr.insert(1 if pr.find(qn("w:pStyle")) is not None else 0, pb)
+
+    def place(self, group):
+        body = self.d.element.body
+        low = {}
+        first = None
+        self.placing = True
+        for at in sorted(group, key=lambda a: (a["col"], a["y"])):
+            b = at["node"]
+            old = set(body)
+            col, wide = self.col, self.media.wide
+            if at["col"] == 0:
+                self.col, self.media.wide = None, Pt(at["w"])
+            self.block(b)
+            self.col, self.media.wide = col, wide
+            new = [k for k in body if k not in old]
+            if not new:
+                continue
+            first = first if first is not None else new[0]
+            keys = (1, 2) if at["col"] == 0 and self.col else (at["col"],)
+            space = min(max(at["gap"], 4), 24)
+            y = max([at["top"]] + [low.get(k, 0) for k in keys])
+            pad = max(at["y"] - y, 0)
+            tbls = [k for k in new if k.tag == qn("w:tbl")]
+            if tbls:
+                t = tbls[0]
+                caps = [k for k in new[:new.index(t)] if k.tag == qn("w:p")]
+                for k in new[new.index(t) + 1:]:
+                    if k.tag == qn("w:p") and not len(k.findall(qn("w:r"))):
+                        body.remove(k)
+                if caps:
+                    Para(caps[0], self.d._body).paragraph_format.space_before = Pt(pad)
+                h = sum(self.tall(k, at["w"]) for k in caps)
+                for k in caps:
+                    framed(k, at["x"], y, at["w"], 0)
+                ty = max(at["body"] - 2, y + h)
+                floated(t, at["x"], ty, space)
+                bottom = ty + self.high(t)
+            else:
+                ps = [k for k in new if k.tag == qn("w:p")]
+                if ps:
+                    Para(ps[0], self.d._body).paragraph_format.space_before = Pt(pad)
+                h = sum(self.tall(k, at["w"]) for k in ps)
+                for k in ps:
+                    framed(k, at["x"], y, at["w"], space, max(at["y"] + at["h"] - y, 0))
+                bottom = max(y + h, at["y"] + at["h"])
+            for k in keys + ((0,) if at["col"] == 0 else ()):
+                low[k] = bottom + space
+        self.placing = False
+        return first
+
+    def tall(self, p, w):
+        q = Para(p, self.d._body)
+        font, size, bold, italic = base = self.look(q)
+        size = size or 10
+        line = max(lead(q.style), 1.17 * size)
+        pics = [int(e.get("cy")) / 12700 for e in p.iter(qn("wp:extent"))]
+        n, wd = 0, 0.0
+        for r in list(p.iter(qn("w:r"))) + [None]:
+            if r is None or r.find(qn("w:br")) is not None:
+                n += max(1, -(-wd // max(w, 1)))
+                wd = 0.0
+                if r is None:
+                    break
+            if r.find(qn("w:drawing")) is not None:
+                continue
+            t = "".join(x.text or "" for x in r.iter(qn("w:t")))
+            if t:
+                f = self.face(r, base)
+                v = width(t, *f)
+                wd += v if v is not None else 0.5 * (f[1] or size) * len(t)
+        fmt = q.paragraph_format
+        extra = (fmt.space_before.pt if fmt.space_before is not None else gap(q.style, "space_before")) + gap(q.style, "space_after")
+        return (sum(pics) + line if pics else n * line) + extra
+
+    def high(self, t):
+        h = 0.0
+        for tr in t.findall(qn("w:tr")):
+            row = 0.0
+            for tc in tr.findall(qn("w:tc")):
+                w = tc.find(f"{qn('w:tcPr')}/{qn('w:tcW')}")
+                cw = int(w.get(qn("w:w"))) / 20 - 10.8 if w is not None else 100
+                row = max(row, sum(self.tall(p, cw) for p in tc.findall(qn("w:p"))))
+            h += row + 3
+        return h
 
     def paragraph(self, b):
         parts, cur = [], []
@@ -304,9 +449,14 @@ class Writer:
             if isinstance(part, Math):
                 if first:
                     self.flush()
+                group = self.floats.pop(id(part), None)
+                fl = self.place(group) if group else None
                 p = end = self.equation(part)
+                self.lift(p._p if fl is not None else None, fl)
                 if first:
                     self.before(p, b)
+                if id(part) in self.flat:
+                    self.flatten(p, fl)
                 prev = part
             elif part and (len(parts) == 1 or any(not isinstance(x, TextRun) or x.text.strip() for x in part)):
                 p = self.para("", b.style)
@@ -329,6 +479,17 @@ class Writer:
             first = False
         self.fresh = False
         self.tail = end
+
+    def flatten(self, p, fl):
+        b = gap(p.style, "space_before") if p.paragraph_format.space_before is None else p.paragraph_format.space_before.pt
+        p.paragraph_format.space_before = Pt(0)
+        q = p._p.getprevious()
+        if fl is not None or p.paragraph_format.page_break_before or q is None or q.tag != qn("w:p") \
+                or q.find(f"{qn('w:pPr')}/{qn('w:framePr')}") is not None:
+            return
+        r = Para(q, self.d._body)
+        a = gap(r.style, "space_after") if r.paragraph_format.space_after is None else r.paragraph_format.space_after.pt
+        r.paragraph_format.space_after = Pt(max(a, b) if r.style.style_id == "Equation" else a + b)
 
     def equation(self, x):
         p = self.para("", "Equation")
@@ -486,6 +647,8 @@ class Writer:
     def heading(self, b):
         p = self.para("", b.style)
         self.before(p, b)
+        if id(b) in self.heads:
+            p.paragraph_format.space_before = Pt(self.heads[id(b)])
         if not b.number and self.linked and b.level <= 3:
             p._p.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = 0
         k = self.start(p, b.bookmark)

@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from statistics import median
 from types import SimpleNamespace
 
+from .ir.nodes import Figure, Heading, Math, Paragraph, Table
+
 SERIF = "Times New Roman"
 CM = "Cambria"
 LIBERTINE = "Times New Roman"
@@ -48,6 +50,9 @@ class Typeset:
     front: dict = field(default_factory=dict)
     cuts: dict = field(default_factory=dict)
     lead: list = field(default_factory=list)
+    floats: dict = field(default_factory=dict)
+    flat: set = field(default_factory=set)
+    heads: dict = field(default_factory=dict)
 
 
 def family(name):
@@ -131,6 +136,98 @@ def make(lay, m=None, geo=None):
             lk = looks.setdefault(st, Look())
             lk.before, lk.after = 0, 0
     return Typeset(looks, front, lead=lead)
+
+
+def floats(m, lay, geo):
+    els = getattr(m, "elements", [])
+    tops = getattr(m, "tops", [])
+    lines = getattr(m, "lines", [])
+    two = geo is not None and geo.columns == 2
+    starts = [(e.boxes[0], c) for c, lo, hi in tops if lo < len(els) for e in els[lo:lo + 1]
+              if e.kind in ("paragraph", "heading") and e.status in ("mapped", "partial") and e.boxes]
+    starts += [(e.boxes[0], getattr(m, "formulas", {})[e.id]) for e in els
+               if e.kind == "equation" and e.status in ("mapped", "partial") and e.boxes and e.id in getattr(m, "formulas", {})]
+    head = max((x.y1 for e in els if e.parent == -1 and e.kind in ("title", "author", "date") for x in e.boxes if x.page == 1), default=0)
+
+    def boxes(lo, hi):
+        return [x for e in els[lo:hi] if e.status in ("mapped", "partial") for x in e.boxes]
+
+    out = {}
+    for i, (b, lo, hi) in enumerate(tops):
+        if not isinstance(b, (Figure, Table)) or lo >= len(els) or els[lo].kind not in ("figure", "table") or not b.caption \
+                or els[lo].status != "mapped":
+            continue
+        e = els[lo]
+        cap = next((c for c in els[lo:hi] if c.parent == e.id and c.kind == "caption" and c.boxes), None)
+        bs = boxes(lo, hi)
+        if not bs or cap is None or len({x.page for x in bs}) > 1:
+            continue
+        page = bs[0].page
+        left = lay.left_even if lay.twoside and page % 2 == 0 and lay.left_even else lay.left
+        x0, x1 = min(k.x0 for k in bs), max(k.x1 for k in bs)
+        col = 0
+        fx, fw = left, lay.text_width
+        if two and x1 - x0 <= geo.column + 5:
+            col = 1 if x0 + x1 < 2 * left + lay.text_width else 2
+            fx, fw = (left, geo.column) if col == 1 else (left + lay.text_width - geo.column, geo.column)
+        top, low = min(k.y0 for k in bs), max(k.y1 for k in bs)
+        prev = next((els[plo].boxes for c, plo, phi in reversed(tops[:i]) if plo < len(els) and els[plo].boxes
+                     and els[plo].status in ("mapped", "partial") and not isinstance(c, (Figure, Table))), None)
+        if prev:
+            q = prev[-1]
+            if q.page == page and q.y1 <= top + 2 and (not two or col and (q.x0 + q.x1 < 2 * left + lay.text_width) == (col == 1)):
+                continue
+        near = [ln for ln in lines if ln.page == page and ln.region == "body" and ln.x0 < fx + fw and ln.x1 > fx]
+        below = [ln.y - ln.size for ln in near if ln.y - ln.size > low]
+        below += [k.y0 for e in els if e.status in ("mapped", "partial") for k in e.boxes
+                  if k.page == page and k.y0 > low and k.x0 < fx + fw and k.x1 > fx]
+        above = [ln.y + 0.25 * ln.size for ln in near if ln.y + 0.25 * ln.size < top]
+        if two and above and max(above) > (head if page == 1 else 0) + 2:
+            continue
+        at = {"node": b, "page": page, "col": col, "x": fx, "w": fw, "y": top, "h": low - top, "gap": min(below) - low if below else 0,
+              "top": max(above) + 1 if above else min(lay.top, top)}
+        if isinstance(b, Table):
+            cells = [k for c in els[lo:hi] if c.kind == "cell" and c.status in ("mapped", "partial") for k in c.boxes]
+            if not cells:
+                continue
+            at["body"] = min(k.y0 for k in cells)
+        side = lambda k: 0 if not two else 1 if k.x0 + k.x1 < 2 * left + lay.text_width else 2
+        on = sorted(((side(k), k.y0), id(c), c) for k, c in starts if k.page == page)
+        anchor = on[0][2] if on else None
+        if anchor is not None:
+            out.setdefault(id(anchor), []).append(at)
+    return out
+
+
+def flat(m, fl):
+    pages = {a["page"] for ats in fl.values() for a in ats}
+    got = getattr(m, "formulas", {})
+    return {id(got[e.id]) for e in getattr(m, "elements", []) if e.kind == "equation" and e.boxes and e.boxes[0].page in pages and e.id in got}
+
+
+def heads(m, looks, lay, fl):
+    pages = {a["page"] for ats in fl.values() for a in ats}
+    els = getattr(m, "elements", [])
+    tops = getattr(m, "tops", [])
+    gap = max(lay.leading - lay.size, 0)
+    out = {}
+    for i, (b, lo, hi) in enumerate(tops[1:], 1):
+        pb, plo, phi = tops[i - 1]
+        lk = looks.get(getattr(b, "style", None))
+        if not isinstance(b, Heading) or not isinstance(pb, Paragraph) or lk is None or lk.before is None or lo >= len(els):
+            continue
+        if any(isinstance(x, Math) and x.display for x in pb.inlines):
+            continue
+        e, f = els[lo], els[plo]
+        if e.kind != "heading" or f.kind != "paragraph" or not e.boxes or not f.boxes or e.status != "mapped" or f.status != "mapped":
+            continue
+        a, c = e.boxes[0], f.boxes[-1]
+        if a.page != c.page or a.page not in pages or a.x1 <= c.x0 or a.x0 >= c.x1:
+            continue
+        d = a.y0 - c.y1 - gap
+        if d >= 0 and abs(d - lk.before) > 3:
+            out[id(b)] = round(d, 1)
+    return out
 
 
 def metric(lk, looks):
