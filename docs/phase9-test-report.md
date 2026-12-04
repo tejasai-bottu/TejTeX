@@ -95,3 +95,4 @@ No float overlaps other text in any paper (overlap count 0 everywhere), and ever
 |---|---|
 | Linux (Python 3.10, TeX Live 2022) | 663 passed, 8 skipped |
 | Windows 11 laptop (Python 3.14, TeX Live 2026, Word 16.0) | 670 passed, 1 skipped (symlinks), 35 min |
+| GitHub Actions run 47217280047, commit `bda30b5` (Ubuntu and Windows, Python 3.10 and 3.12) | 4/4 jobs green |
